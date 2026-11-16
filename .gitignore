@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+
+# Never commit (plan section 11)
+data/
+external/
+experiments/results/
+
+# OS
+.DS_Store
