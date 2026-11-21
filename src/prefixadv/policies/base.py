@@ -36,14 +36,38 @@ _REGISTRY: dict[str, Callable[[], Policy]] = {}
 
 def register(name: str) -> Callable[[Callable[[], Policy]], Callable[[], Policy]]:
     """Class decorator: `@register("lru")` makes the policy available by name."""
-    raise NotImplementedError
+
+    def deco(factory: Callable[[], Policy]) -> Callable[[], Policy]:
+        if name in _REGISTRY and _REGISTRY[name] is not factory:
+            raise ValueError(f"a policy named {name!r} is already registered")
+        _REGISTRY[name] = factory
+        return factory
+
+    return deco
 
 
 def make_policy(name: str) -> Policy:
     """A fresh policy by its registered name. Unknown names raise, listing the known ones."""
-    raise NotImplementedError
+    _load_builtin_policies()
+    if name not in _REGISTRY:
+        known = ", ".join(available()) or "none registered yet"
+        raise KeyError(f"unknown policy {name!r}; known policies: {known}")
+    return _REGISTRY[name]()
 
 
 def available() -> list[str]:
     """Registered policy names, sorted."""
-    raise NotImplementedError
+    _load_builtin_policies()
+    return sorted(_REGISTRY)
+
+
+def _load_builtin_policies() -> None:
+    """Import every module in prefixadv.policies so their @register calls run."""
+    import importlib
+    import pkgutil
+
+    import prefixadv.policies as pkg
+
+    for mod in pkgutil.iter_modules(pkg.__path__):
+        if mod.name != "base":
+            importlib.import_module(f"prefixadv.policies.{mod.name}")

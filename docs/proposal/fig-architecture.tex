@@ -1,0 +1,28 @@
+% Figure 1: the search loop. Plain TikZ, black and white.
+\begin{tikzpicture}[
+    font=\small,
+    box/.style={draw, rounded corners=2pt, align=center, minimum height=1.5cm, inner sep=5pt},
+    arrow/.style={-{Stealth[length=2mm]}, thick},
+  ]
+  \node[box, minimum width=3.3cm] (adv) at (0, 0)
+    {\textbf{Adversary search}\\[1pt] random, local, beam,\\ MCTS, exhaustive};
+  \node[box, minimum width=4.4cm] (sim) at (5.0, 1.25)
+    {\textbf{Simulator + policy}\\[1pt] LRU, FIFO, LFU, random,\\ cost-aware $\Rightarrow$ policy cost};
+  \node[box, minimum width=4.4cm] (opt) at (5.0, -1.25)
+    {\textbf{Exact optimum}\\[1pt] DP and ILP, checked by\\ brute force $\Rightarrow$ OPT cost};
+  \node[box, minimum width=2.4cm, very thick] (ratio) at (9.4, 0)
+    {\textbf{Ratio} $\rho$\\[1pt] policy\,/\,OPT};
+  \node[box, minimum width=3.0cm] (ana) at (12.9, 0)
+    {\textbf{Analysis}\\[1pt] patterns, traces,\\ hardened policy};
+  \node[draw, rounded corners=2pt, minimum height=0.8cm, minimum width=16cm, fill=black!6]
+    (model) at (6.45, -3.7)
+    {\textbf{Model:} prefix tree, cache size $K$, cost $c(d)$, timed requests that pin their blocks};
+
+  \draw[arrow] (adv.east) -- ++(0.45, 0) |- node[pos=0.75, above] {\footnotesize $\sigma$} (sim.west);
+  \draw[arrow] (adv.east) -- ++(0.45, 0) |- (opt.west);
+  \draw[arrow] (sim.east) -- ++(0.45, 0) |- (ratio.west);
+  \draw[thick] (opt.east) -- ++(0.45, 0) |- (ratio.west);
+  \draw[arrow] (ratio.east) -- (ana.west);
+  \draw[arrow] (ratio.south) -- ++(0, -2.0)
+    -| node[pos=0.25, below] {\footnotesize the score guides the next candidate} (adv.south);
+\end{tikzpicture}

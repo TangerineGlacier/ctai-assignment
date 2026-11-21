@@ -1,0 +1,185 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{itemsep=2pt, topsep=4pt}
+\captionsetup{font=small, labelfont=bf}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\title{\textbf{Project Proposal}\\[4pt]
+  \large Adversarial Stress-Testing of Prefix-Cache Eviction}
+\author{}
+\date{Computational Thinking for AI}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+We will build \texttt{prefixadv}, a Python tool that automatically searches for the request
+sequences that make a prefix KV-cache eviction policy (LRU, FIFO, LFU, a randomised leaf rule
+and a cost-aware rule) perform worst, measured as the ratio of its recompute cost to an exact
+offline optimum. The optimum is computed by two independent exact solvers, a state-space
+dynamic program and an integer program, cross-checked against brute force; the adversaries
+range from random and local search to beam search, Monte Carlo tree search and exhaustive
+search. We will then explain what the worst sequences have in common, test whether those
+patterns appear in real LLM serving traces (Qwen-Bailian and the PrefixSim traces), design one
+hardened policy that removes the worst cases without hurting trace performance, and give a
+hardness argument for the offline problem. The model includes overlapping requests that pin
+their blocks while in flight, so results apply to concurrent serving, not just one request at
+a time. The deliverables are the package, seven reproducible experiments and the course
+report, due 11 December 2026.
+\end{abstract}
+
+\section{Problem}
+
+LLM servers keep the key/value (KV) cache of prompt prefixes in fixed-size blocks (16 tokens in the
+main traces), so a request that shares a prefix with an earlier one skips recomputing it. The KV cache is a prefix tree: a block can stay only if its parent stays, and only unpinned leaves can
+be evicted. When the cache is full, an eviction policy picks which leaf to drop, and a bad
+choice forces expensive recomputation later.
+
+Published work studies these policies on average traffic or with hand-built worst cases. We ask
+a different question: given a policy and a cache size $K$, which request sequences make it pay
+the most relative to the best possible schedule, and does real traffic contain them? For a
+request sequence $\sigma$ we measure the cost ratio
+\begin{equation}
+  \rho(\sigma) \;=\; \frac{\operatorname{cost}_{\text{policy}}(\sigma, K)}
+                          {\operatorname{cost}_{\text{OPT}}(\sigma, K)},
+\end{equation}
+where OPT is the cheapest eviction schedule for $\sigma$ when the whole sequence is known in
+advance. A missed block at depth $d$ costs $c(d) = a + b\,d$ to recompute, so no real model or
+GPU is needed.
+
+\section{Approach}
+
+An adversary proposes timed request sequences, and each one is scored by running the policy and
+computing the exact optimum on the same sequence (Figure~\ref{fig:architecture}). The
+best-scoring sequences go on to analysis.
+
+\begin{figure}[ht]
+  \centering
+  \resizebox{\linewidth}{!}{\input{fig-architecture}}
+  \caption{Every candidate sequence is scored against an exact optimum. The package has four
+    layers: the model, the simulator with its policies, the optimum solvers and the adversary
+    search, with analysis on top.}
+  \label{fig:architecture}
+\end{figure}
+
+Everything rests on one shared model: requests overlap in time, blocks in use are pinned, and
+only unpinned leaves can be evicted. Version~2 adds delayed reuse, where a new block becomes
+reusable only once the request that computed it ends.
+
+\section{Research questions and experiments}
+
+Seven experiments answer the research questions (Table~\ref{tab:experiments}). Each has one
+configuration file, one script and one or two figures regenerated from its results file.
+
+\begin{table}[ht]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l L L@{}}
+    \toprule
+    ID & Question & Main output \\
+    \midrule
+    E1 Validate & Does our simulator behave like published results on real traffic?
+      & Compute saving against cache size per policy, next to PrefixSim's numbers \\
+    E2 Worst ratios & How bad can each policy get?
+      & Best ratio found against sequence length and cache size, per policy \\
+    E3 Search methods & Which adversary finds bad sequences fastest?
+      & Best ratio against evaluations ($10^2$ to $10^5$), per method \\
+    E4 Anatomy & What do the bad sequences have in common?
+      & Pattern features per policy; ratio growth under amplification \\
+    E5 Realism & Do the patterns occur in real traffic, and how cheaply could an attacker
+      cause them? & Pattern frequency per trace; victim cost increase against attacker effort \\
+    E6 Hardened policy & Can a small change remove the worst cases at no average cost?
+      & Worst ratio and trace compute saving, before and after \\
+    E7 Overlap & Does letting requests overlap make worst cases better or worse?
+      & Best ratio with and without overlap; immediate against delayed reuse \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Experiments and the question each one answers.}
+  \label{tab:experiments}
+\end{table}
+
+We will compare the growth seen in E2 with the known bounds: linear in the worst case for LRU,
+logarithmic for the randomised rule. A first scratch run already found LRU ratios of 1.60 to
+1.72 at sequence lengths 10 to 40 (three sessions of depth~4, $K = 6$), against 1.36 to 1.44
+for the worst of 200 random sequences.
+
+\section{Deliverables and scope}
+
+We will hand in five things:
+\begin{itemize}
+  \item the \texttt{prefixadv} Python package: cache simulator, eviction policies, exact
+    optimum solvers and adversary search methods;
+  \item seven experiments whose scripts regenerate every figure from a configuration file;
+  \item one hardened policy that removes the worst cases found, with evidence that it does not
+    hurt trace performance;
+  \item a written hardness argument for the offline problem, or a clear statement of what
+    remains open;
+  \item the course report.
+\end{itemize}
+
+Out of scope are real model inference or GPUs, a reimplementation of PrefixSim (we use it as
+an external reference), a scheduler, and routing, tiering or multi-server behaviour. Two
+extensions are stretch goals with no date: end times that react to cache hits and misses, and
+caches with holes, where any unpinned block may be evicted.
+
+\section{Novelty and risks}
+
+The ICLR 2026 paper on randomised KV-cache eviction~\cite{randomization} gives hand-built worst
+cases; our contribution is the automated search, the exact optimum and the link to real
+traces. prefix-cache-evolve~\cite{evolve} evolves policies, not workloads.
+Table~\ref{tab:risks} lists the main risks.
+
+\begin{center}
+  \small
+  \begin{tabularx}{\linewidth}{@{}L L@{}}
+    \toprule
+    Risk & Mitigation \\
+    \midrule
+    Exact OPT only scales to small instances
+      & Amplify the found patterns to longer sequences; replay them at trace scale in
+        PrefixSim \\
+    Overlap enlarges the search space
+      & Always run one-at-a-time timing alongside; seed overlap search with the best
+        one-at-a-time sequences \\
+    Version 2 solvers are harder to get right
+      & No version 2 ratio is reported before DP, ILP and brute force agree \\
+    The hardness proof does not close
+      & Prove the session-level case; report the block-level case as open, with solver
+        scaling as evidence \\
+    Search finds only warm-up effects
+      & Report the absolute gap too, and require ratios to persist under amplification \\
+    \bottomrule
+  \end{tabularx}
+  \captionof{table}{Risks and mitigations.}
+  \label{tab:risks}
+\end{center}
+
+\begin{thebibliography}{9}
+  \raggedright
+  \bibitem{prefixsim} PrefixSim: simulator, policies and cost models.
+    \url{https://github.com/cacheMon/PrefixSim}
+  \bibitem{bailian} Qwen-Bailian anonymised usage traces.
+    \url{https://github.com/alibaba-edu/qwen-bailian-usagetraces-anon}
+  \bibitem{madsys} harvardMadsys/2026\_prefixcache: the freeinference and chutes traces.
+    \url{https://huggingface.co/datasets/harvardMadsys/2026_prefixcache}
+  \bibitem{fancy} \emph{When Fancy Eviction Fails}: the trace study behind PrefixSim.
+  \bibitem{randomization} \emph{Randomization Boosts KV Caching, Learning Balances Query
+    Load}: worst-case bounds and the randomised eviction rule. ICLR 2026.
+  \bibitem{evolve} prefix-cache-evolve: a Python prefix-tree simulator with trace converters.
+\end{thebibliography}
+
+\end{document}
