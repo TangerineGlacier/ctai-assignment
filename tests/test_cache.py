@@ -49,6 +49,17 @@ def test_leaves_follow_admit_pin_and_evict() -> None:
     assert c.leaves == {0}  # evicting a child makes its unpinned parent a leaf
 
 
+def test_leaf_view_is_live_and_matches_leaves() -> None:
+    c = PrefixCache(U, 5)
+    view = c.leaf_view
+    for b in (0, 1, 4):
+        c.admit(b)
+    assert view is c.leaf_view  # no copy is made
+    assert view == c.leaves == {1, 4}
+    c.pin(4)
+    assert view == c.leaves == {1}
+
+
 def test_hit_length_counts_leading_resident_blocks() -> None:
     c = PrefixCache(U, 5)
     for b in (0, 1):

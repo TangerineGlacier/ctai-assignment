@@ -7,6 +7,8 @@ class hands out. An evictable leaf is resident, has pin count 0 and has no resid
 
 from __future__ import annotations
 
+from collections.abc import Set as AbstractSet
+
 from prefixadv.model import BlockId, Universe
 
 
@@ -43,6 +45,12 @@ class PrefixCache:
     def leaves(self) -> frozenset[BlockId]:
         """Blocks a policy may evict right now."""
         return frozenset(self._leaves)
+
+    @property
+    def leaf_view(self) -> AbstractSet[BlockId]:
+        """The live leaf set, not a copy: O(1), and it changes as the cache does. Read it, never
+        mutate it, and do not keep it past the call it was handed to (the simulator's hot path)."""
+        return self._leaves
 
     def has_leaves(self) -> bool:
         return bool(self._leaves)

@@ -3,6 +3,10 @@
 Concurrency lives here, not in policies: the simulator keeps the pin counts, so the leaf set
 a policy sees already excludes every block an in-flight request is using.
 
+`choose_victim` gets the cache's live leaf set, not a copy, so an eviction costs O(1) on top
+of the policy's own choice however many leaves there are. A policy must only read it during
+the call: never mutate it or keep a reference.
+
 The `t` passed to policy hooks is the index of the current start event (plan §4), so all
 blocks of one request share one access time. `on_end` gets the index of the latest start.
 """
@@ -70,7 +74,7 @@ def simulate(
 
             missing = n - h
             while cache.free < missing and cache.has_leaves():
-                leaves = cache.leaves
+                leaves = cache.leaf_view  # live set, not a copy: O(1) per eviction
                 victim = policy.choose_victim(t, leaves)
                 if victim not in leaves:
                     raise CacheError(

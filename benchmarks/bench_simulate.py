@@ -66,11 +66,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-n", type=int, default=2_000, help="sequences per run")
     ap.add_argument("--length", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--chains", default="3x4", help="SESSIONSxDEPTH, as in the CLI")
+    ap.add_argument("--capacity", type=int, default=6)
     ap.add_argument("--profile", action="store_true")
     args = ap.parse_args(argv)
 
-    uni = Universe.chains(3, 4)
-    instance = Instance(uni, 6, CostModel.parse("uniform"))
+    m, d = (int(x) for x in args.chains.lower().split("x"))
+    uni = Universe.chains(m, d)
+    instance = Instance(uni, args.capacity, CostModel.parse("uniform"))
     policy = lru_policy()
     seq_runs = make_sequences(uni, args.n, args.length, overlap=False, seed=args.seed)
 
@@ -83,7 +86,9 @@ def main(argv: list[str] | None = None) -> int:
         pstats.Stats(prof).sort_stats("tottime").print_stats(15)
         return 0
 
-    print(f"policy {policy.name}, chains 3x4, K=6, length {args.length}, {args.n} sequences")
+    print(
+        f"policy {policy.name}, chains {args.chains}, K={args.capacity}, length {args.length}, {args.n} sequences"
+    )
     ok = True
     for label, overlap in (("sequential", False), ("overlapping", True)):
         seqs = (
