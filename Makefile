@@ -1,5 +1,5 @@
 check:
-	ruff check src tests
+	ruff check src tests benchmarks
 	pytest -q
 
 .PHONY: check
