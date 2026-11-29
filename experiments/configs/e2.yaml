@@ -1,0 +1,10 @@
+# E2 Worst ratios: best ratio found against sequence length and cache size, per policy.
+experiment: E2
+results: experiments/results/e2.jsonl
+figures:
+  - kind: ratio_vs_length
+    output: experiments/figures/e2_length.pdf
+    where: {overlap: false}
+  - kind: ratio_vs_capacity
+    output: experiments/figures/e2_capacity.pdf
+    where: {overlap: false}

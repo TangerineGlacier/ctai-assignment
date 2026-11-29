@@ -1,0 +1,6 @@
+# E3 Search methods: best ratio against evaluations (1e2 to 1e5), per method.
+experiment: E3
+results: experiments/results/e3.jsonl
+figures:
+  - kind: ratio_vs_evaluations
+    output: experiments/figures/e3_evaluations.pdf

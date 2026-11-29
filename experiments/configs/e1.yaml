@@ -1,0 +1,8 @@
+# E1 Validate: compute saving against cache size per policy on real traces.
+experiment: E1
+results: experiments/results/e1.jsonl
+figures:
+  - kind: saving_vs_capacity
+    output: experiments/figures/e1_saving.pdf
+  - kind: saving_vs_capacity_per_trace
+    output: experiments/figures/e1_saving_per_trace.pdf

@@ -1,0 +1,149 @@
+"""N9: figures from results rows. Checks the plotted data, not the pixels."""
+
+import json
+from pathlib import Path
+
+import pytest
+from matplotlib.figure import Figure
+
+from prefixadv.analysis import plots
+
+
+def ratio_row(**kw: object) -> dict[str, object]:
+    row: dict[str, object] = {
+        "experiment": "E2", "policy": "lru", "method": "random", "length": 10,
+        "capacity": 6, "evaluations": 100, "overlap": False, "ratio": 1.0, "gap": 0, "seed": 0,
+    }
+    row.update(kw)
+    return row
+
+
+def lines(fig: Figure) -> dict[str, tuple[list[float], list[float]]]:
+    (ax,) = fig.axes
+    return {
+        ln.get_label(): ([float(x) for x in ln.get_xdata()], [float(y) for y in ln.get_ydata()])
+        for ln in ax.get_lines()
+    }
+
+
+ROWS = [
+    ratio_row(policy="lru", length=10, capacity=6, ratio=1.2, seed=0),
+    ratio_row(policy="lru", length=10, capacity=8, ratio=1.5, seed=1),  # best at length 10
+    ratio_row(policy="lru", length=20, capacity=6, ratio=1.7, method="anneal"),
+    ratio_row(policy="lfu", length=20, capacity=6, ratio=1.1),
+    ratio_row(policy="lfu", length=10, capacity=6, ratio=1.3),
+]
+
+
+def test_best_takes_max_over_other_dimensions() -> None:
+    assert plots.best(ROWS, x="length", by=("policy",)) == {
+        ("lfu",): [(10, 1.3), (20, 1.1)],
+        ("lru",): [(10, 1.5), (20, 1.7)],
+    }
+
+
+def test_best_with_filter() -> None:
+    assert plots.best(ROWS, x="length", by=("policy",), where={"capacity": 6}) == {
+        ("lfu",): [(10, 1.3), (20, 1.1)],
+        ("lru",): [(10, 1.2), (20, 1.7)],
+    }
+    # A list in the filter means "any of these".
+    got = plots.best(ROWS, x="length", by=("policy",), where={"method": ["anneal"]})
+    assert got == {("lru",): [(20, 1.7)]}
+
+
+def test_ratio_vs_length_one_line_per_policy() -> None:
+    fig = plots.ratio_vs_length(ROWS)
+    assert lines(fig) == {"lfu": ([10, 20], [1.3, 1.1]), "lru": ([10, 20], [1.5, 1.7])}
+    assert fig.axes[0].get_xlabel() == "sequence length"
+
+
+def test_ratio_vs_capacity() -> None:
+    fig = plots.ratio_vs_capacity(ROWS)
+    assert lines(fig) == {"lfu": ([6], [1.3]), "lru": ([6, 8], [1.7, 1.5])}
+
+
+def test_ratio_vs_evaluations_per_method_on_log_axis() -> None:
+    rows = [
+        ratio_row(method="random", evaluations=100, ratio=1.1),
+        ratio_row(method="random", evaluations=10_000, ratio=1.3),
+        ratio_row(method="anneal", evaluations=100, ratio=1.2, policy="lfu"),
+        ratio_row(method="anneal", evaluations=100, ratio=1.4),
+    ]
+    fig = plots.ratio_vs_evaluations(rows)
+    assert lines(fig) == {"anneal": ([100], [1.4]), "random": ([100, 10_000], [1.1, 1.3])}
+    assert fig.axes[0].get_xscale() == "log"
+
+
+def test_ratio_by_overlap_grouped_bars() -> None:
+    rows = [
+        ratio_row(policy="lru", overlap=False, ratio=1.2),
+        ratio_row(policy="lru", overlap=True, ratio=1.6),
+        ratio_row(policy="lru", overlap=True, ratio=1.4),
+        ratio_row(policy="lfu", overlap=False, ratio=1.1),
+    ]
+    fig = plots.ratio_by_overlap(rows)
+    (ax,) = fig.axes
+    heights = {c.get_label(): [b.get_height() for b in c] for c in ax.containers}
+    # Policies sorted: lfu, lru. lfu has no overlap row, so its bar is NaN (not drawn).
+    assert heights["no overlap"] == [1.1, 1.2]
+    assert heights["overlap"][1] == 1.6
+    assert heights["overlap"][0] != heights["overlap"][0]  # NaN
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["lfu", "lru"]
+
+
+E1_ROWS = [
+    {"experiment": "E1", "policy": "lru", "trace": "a", "capacity": 100,
+     "compute_saving": 0.2, "hit_ratio": 0.3},
+    {"experiment": "E1", "policy": "lru", "trace": "a", "capacity": 200,
+     "compute_saving": 0.4, "hit_ratio": 0.5},
+    {"experiment": "E1", "policy": "lru", "trace": "b", "capacity": 100,
+     "compute_saving": 0.6, "hit_ratio": 0.7},
+    {"experiment": "E1", "policy": "fifo", "trace": "a", "capacity": 100,
+     "compute_saving": 0.1, "hit_ratio": 0.2},
+]
+
+
+def test_saving_vs_capacity_averages_traces() -> None:
+    fig = plots.saving_vs_capacity(E1_ROWS)
+    got = lines(fig)
+    assert got.keys() == {"fifo", "lru"}
+    assert got["lru"][0] == [100, 200]
+    assert got["lru"][1] == pytest.approx([0.4, 0.4])
+    assert fig.axes[0].get_ylim()[0] == 0
+
+
+def test_saving_vs_capacity_per_trace() -> None:
+    fig = plots.saving_vs_capacity(E1_ROWS, per_trace=True)
+    assert lines(fig) == {
+        "fifo / a": ([100], [0.1]),
+        "lru / a": ([100, 200], [0.2, 0.4]),
+        "lru / b": ([100], [0.6]),
+    }
+
+
+def test_no_matching_rows_is_an_error() -> None:
+    with pytest.raises(ValueError, match="no rows"):
+        plots.ratio_vs_length(ROWS, where={"policy": "arc"})
+
+
+def test_missing_field_is_named() -> None:
+    with pytest.raises(ValueError, match="'length'"):
+        plots.ratio_vs_length([{"experiment": "E2", "policy": "lru", "ratio": 1.0}])
+
+
+def test_read_results_and_save(tmp_path: Path) -> None:
+    path = tmp_path / "e2.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in ROWS) + "\n")
+    rows = plots.read_results(path)
+    assert rows == ROWS
+    out = tmp_path / "figs" / "e2.png"
+    plots.save(plots.ratio_vs_length(rows), out)
+    assert out.read_bytes()[:4] == b"\x89PNG"
+
+
+def test_read_results_reports_bad_line(tmp_path: Path) -> None:
+    path = tmp_path / "bad.jsonl"
+    path.write_text(json.dumps(ROWS[0]) + "\nnot json\n")
+    with pytest.raises(ValueError, match="line 2"):
+        plots.read_results(path)

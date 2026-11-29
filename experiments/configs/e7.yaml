@@ -1,0 +1,6 @@
+# E7 Overlap: best ratio with and without overlapping requests, per policy.
+experiment: E7
+results: experiments/results/e7.jsonl
+figures:
+  - kind: ratio_by_overlap
+    output: experiments/figures/e7_overlap.pdf
