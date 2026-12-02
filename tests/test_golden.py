@@ -95,7 +95,7 @@ def test_golden_fifo(case: str) -> None:
         assert simulate(p, seq, inst, check=True).cost == fifo, p.name
 
 
-@pytest.mark.parametrize("method", ["dp", "brute"])
+@pytest.mark.parametrize("method", ["dp", "ilp", "brute"])
 @pytest.mark.parametrize("case", CASES)
 def test_golden_opt(case: str, method: str) -> None:
     inst, seq, _, _, opt = CASES[case]

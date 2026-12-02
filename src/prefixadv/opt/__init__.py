@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from prefixadv.model import Instance, TimedRequest
 
-METHODS = ("dp", "brute")
+METHODS = ("dp", "ilp", "brute")
 
 
 def opt_cost(seq: Sequence[TimedRequest], instance: Instance, method: str = "dp") -> int:
@@ -24,6 +24,8 @@ def opt_cost(seq: Sequence[TimedRequest], instance: Instance, method: str = "dp"
             raise ValueError(f"request {i} is not a root-to-block path: {r.blocks}")
     if method == "dp":
         from prefixadv.opt.dp import opt_cost as solve
+    elif method == "ilp":
+        from prefixadv.opt.ilp import opt_cost as solve
     elif method == "brute":
         from prefixadv.opt.brute import brute_opt as solve
     else:

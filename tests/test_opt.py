@@ -7,7 +7,7 @@ import pytest
 from reference import RefLRU, SmallestLeaf, random_case
 
 from prefixadv.model import CostModel, Instance, TimedRequest, Universe
-from prefixadv.opt import dp, opt_cost
+from prefixadv.opt import dp, ilp, opt_cost
 from prefixadv.opt.brute import brute_opt
 from prefixadv.simulator import simulate
 from prefixadv.timing import pinned_sets, sequential, start_order
@@ -23,6 +23,22 @@ def test_dp_equals_brute_force(overlap: bool) -> None:
     """M1: 200 random tiny instances each way."""
     for inst, seq in _batch(1 + overlap, 200, overlap):
         assert dp.opt_cost(seq, inst) == brute_opt(seq, inst), (inst, seq)
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_ilp_equals_dp(overlap: bool) -> None:
+    for inst, seq in _batch(70 + overlap, 50, overlap):
+        assert ilp.opt_cost(seq, inst) == dp.opt_cost(seq, inst), (inst, seq)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("overlap", [False, True])
+def test_three_solvers_agree(overlap: bool) -> None:
+    """Plan §5.3 and M2: DP, ILP and brute force on 300 random instances each way."""
+    for inst, seq in _batch(80 + overlap, 300, overlap):
+        want = brute_opt(seq, inst)
+        assert dp.opt_cost(seq, inst) == want, (inst, seq)
+        assert ilp.opt_cost(seq, inst) == want, (inst, seq)
 
 
 def test_the_overlap_batch_really_overlaps() -> None:
@@ -94,7 +110,7 @@ def test_classic_paging_is_beladys_count() -> None:
     assert opt_cost(seq, inst) == 7
 
 
-@pytest.mark.parametrize("method", ["dp", "brute"])
+@pytest.mark.parametrize("method", ["dp", "ilp", "brute"])
 def test_overflowing_sequence_is_refused(method: str) -> None:
     inst = Instance(Universe.chains(2, 2), 3, CostModel())
     seq = [TimedRequest((0, 1), 0, 5), TimedRequest((2, 3), 1, 2)]  # pins 4 > 3

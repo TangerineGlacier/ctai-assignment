@@ -20,7 +20,7 @@ def run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
     return code, out, err
 
 
-@pytest.mark.parametrize("method", ["dp", "brute"])
+@pytest.mark.parametrize("method", ["dp", "ilp", "brute"])
 def test_ratio_prints_both_costs_ratio_and_gap(
     capsys: pytest.CaptureFixture[str], method: str
 ) -> None:
