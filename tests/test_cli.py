@@ -1,10 +1,10 @@
-"""SIM-13: `cli ratio`. Until "lru" and opt_cost land, this runs the CLI with the test-only
-SmallestLeaf policy and the brute-force optimum from tests/reference.py."""
+"""SIM-13: `cli ratio`. Until "lru" lands, this runs the CLI with the test-only SmallestLeaf
+policy."""
 
 from pathlib import Path
 
 import pytest
-from reference import SmallestLeaf, brute_opt
+from reference import SmallestLeaf
 
 from prefixadv import cli
 from prefixadv.policies.base import register
@@ -20,13 +20,13 @@ def run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
     return code, out, err
 
 
+@pytest.mark.parametrize("method", ["dp", "brute"])
 def test_ratio_prints_both_costs_ratio_and_gap(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    capsys: pytest.CaptureFixture[str], method: str
 ) -> None:
-    monkeypatch.setattr(cli.opt, "opt_cost", lambda seq, inst, method="dp": brute_opt(seq, inst))
     code, out, _ = run(
         capsys, "ratio", "--policy", "test_smallest_leaf", "--chains", "3x4",
-        "--capacity", "6", "--seq-file", str(EXAMPLE),
+        "--capacity", "6", "--seq-file", str(EXAMPLE), "--opt", method,
     )
     assert code == 0
     lines = dict(line.split(":", 1) for line in out.strip().splitlines())
@@ -36,15 +36,13 @@ def test_ratio_prints_both_costs_ratio_and_gap(
     assert "=" in lines["ratio"]
 
 
-def test_missing_opt_is_reported_not_crashed(capsys: pytest.CaptureFixture[str]) -> None:
-    code, out, _ = run(
+def test_unknown_opt_method_is_an_error(capsys: pytest.CaptureFixture[str]) -> None:
+    code, _, err = run(
         capsys, "ratio", "--policy", "test_smallest_leaf", "--chains", "3x4",
-        "--capacity", "6", "--seq-file", str(EXAMPLE),
+        "--capacity", "6", "--seq-file", str(EXAMPLE), "--opt", "nope",
     )
-    if code == 2:  # opt_cost is still a stub
-        assert "not available yet" in out
-    else:
-        assert code == 0
+    assert code == 1
+    assert "unknown OPT method" in err
 
 
 def test_unknown_policy_lists_the_known_ones(capsys: pytest.CaptureFixture[str]) -> None:

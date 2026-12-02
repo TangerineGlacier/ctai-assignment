@@ -1,0 +1,72 @@
+"""Brute-force OPT: try every legal eviction at every start (plan §5.5). Tiny inputs only.
+
+Deliberately independent of the DP: it works out which requests are in flight straight from
+the start and end times instead of using `timing.pinned_sets`, and removes victims one leaf at
+a time, as the simulator does. Memoising on (start index, resident set) keeps it usable up to
+about 8 requests without changing what it explores.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from functools import cache
+
+from prefixadv.model import BlockId, Instance, TimedRequest
+
+
+def _start_order(seq: Sequence[TimedRequest]) -> list[int]:
+    """Starts by time, then file order (rule 3)."""
+    return sorted(range(len(seq)), key=lambda i: (seq[i].start, i))
+
+
+def _in_flight(seq: Sequence[TimedRequest], order: list[int], step: int) -> list[int]:
+    """Requests in flight at the `step`-th start, including the one starting. Ends come before
+    starts at equal times, so a request ending exactly then is not in flight."""
+    now = order[step]
+    t = seq[now].start
+    started = set(order[: step + 1])
+    return [j for j in started if seq[j].end > t]
+
+
+def brute_opt(seq: Sequence[TimedRequest], instance: Instance, lazy: bool = True) -> int:
+    """Cheapest schedule over every sequence of leaf evictions. Raises ValueError when some
+    pinned set exceeds the capacity (rule 9 would apply, and OPT is not defined for that).
+
+    `lazy=True` follows rule 8: evict only at a start and only as much as space needs.
+    `lazy=False` may also evict any further unpinned leaves at every start. The two agree
+    (the exchange argument of plan §5.1); tests check that."""
+    uni, k, cost = instance.universe, instance.capacity, instance.cost
+    order = _start_order(seq)
+    pins: list[frozenset[BlockId]] = []
+    for step in range(len(order)):
+        pinned = frozenset(b for j in _in_flight(seq, order, step) for b in seq[j].blocks)
+        if len(pinned) > k:
+            raise ValueError(
+                f"start {step} pins {len(pinned)} blocks, more than the capacity {k}"
+            )
+        pins.append(pinned)
+
+    def shrink(state: frozenset[BlockId], pinned: frozenset[BlockId]) -> set[frozenset[BlockId]]:
+        """Every state reachable by evicting one unpinned leaf at a time down to K blocks
+        (or, when not lazy, to any size at most K)."""
+        if len(state) <= k and lazy:
+            return {state}
+        out: set[frozenset[BlockId]] = {state} if len(state) <= k else set()
+        for b in state:
+            if b in pinned or any(c in state for c in uni.children[b]):
+                continue
+            out |= shrink(state - {b}, pinned)
+        return out
+
+    @cache
+    def go(step: int, state: frozenset[BlockId]) -> int:
+        if step == len(order):
+            return 0
+        blocks = seq[order[step]].blocks
+        h = 0
+        while h < len(blocks) and blocks[h] in state:
+            h += 1
+        paid = sum(cost.cost(d) for d in range(h + 1, len(blocks) + 1))
+        return paid + min(go(step + 1, s) for s in shrink(state | set(blocks), pins[step]))
+
+    return go(0, frozenset())

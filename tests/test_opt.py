@@ -1,0 +1,114 @@
+"""OPT solvers (plan §5, §9): DP against brute force on random tiny instances, with and without
+overlap, plus the properties every optimum must have."""
+
+import random
+
+import pytest
+from reference import RefLRU, SmallestLeaf, random_case
+
+from prefixadv.model import CostModel, Instance, TimedRequest, Universe
+from prefixadv.opt import dp, opt_cost
+from prefixadv.opt.brute import brute_opt
+from prefixadv.simulator import simulate
+from prefixadv.timing import pinned_sets, sequential, start_order
+
+
+def _batch(seed: int, n: int, overlap: bool, max_requests: int = 12) -> list:
+    rng = random.Random(seed)
+    return [random_case(rng, overlap, max_requests) for _ in range(n)]
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_dp_equals_brute_force(overlap: bool) -> None:
+    """M1: 200 random tiny instances each way."""
+    for inst, seq in _batch(1 + overlap, 200, overlap):
+        assert dp.opt_cost(seq, inst) == brute_opt(seq, inst), (inst, seq)
+
+
+def test_the_overlap_batch_really_overlaps() -> None:
+    cases = _batch(2, 200, overlap=True)
+    overlapping = sum(any(len(p) > len(seq[i].blocks) for i, p in
+                          zip(start_order(seq), pinned_sets(seq))) for _, seq in cases)
+    assert overlapping >= 100
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_on_demand_eviction_loses_nothing(overlap: bool) -> None:
+    """The exchange argument of plan §5.1, checked: evicting extra leaves never helps."""
+    for inst, seq in _batch(10 + overlap, 60, overlap, max_requests=6):
+        assert brute_opt(seq, inst, lazy=False) == brute_opt(seq, inst), (inst, seq)
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_policies_never_beat_opt(overlap: bool) -> None:
+    for inst, seq in _batch(20 + overlap, 100, overlap):
+        best = opt_cost(seq, inst)
+        for policy in (RefLRU(), SmallestLeaf()):
+            assert simulate(policy, seq, inst).cost >= best
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_opt_never_rises_with_capacity(overlap: bool) -> None:
+    for inst, seq in _batch(30 + overlap, 60, overlap):
+        costs = [
+            opt_cost(seq, Instance(inst.universe, k, inst.cost))
+            for k in range(inst.capacity, len(inst.universe) + 1)
+        ]
+        assert costs == sorted(costs, reverse=True)
+
+
+def test_shortening_a_request_never_raises_opt() -> None:
+    rng = random.Random(40)
+    for inst, seq in _batch(41, 100, overlap=True):
+        i = rng.randrange(len(seq))
+        r = seq[i]
+        if r.end - r.start < 2:
+            continue
+        shorter = list(seq)
+        shorter[i] = TimedRequest(r.blocks, r.start, r.end - 1)
+        assert opt_cost(shorter, inst) <= opt_cost(seq, inst)
+
+
+def test_big_cache_pays_each_distinct_block_once() -> None:
+    for inst, seq in _batch(50, 50, overlap=True):
+        big = Instance(inst.universe, len(inst.universe), inst.cost)
+        distinct = {b for r in seq for b in r.blocks}
+        assert opt_cost(seq, big) == sum(inst.cost.cost(inst.universe.depth[b]) for b in distinct)
+
+
+def test_step_by_step_matches_the_whole_solve() -> None:
+    """Search methods extend a stored frontier one start at a time."""
+    for inst, seq in _batch(60, 30, overlap=True):
+        frontier = dp.initial_frontier()
+        for idx, pinned in zip(start_order(seq), pinned_sets(seq)):
+            frontier = dp.step(frontier, seq[idx].blocks, pinned, inst)
+        assert min(frontier.values()) == opt_cost(seq, inst)
+
+
+def test_classic_paging_is_beladys_count() -> None:
+    """Single-block sessions are ordinary paging, where Belady's rule is optimal."""
+    inst = Instance(Universe.chains(4, 1), 2, CostModel())
+    seq = sequential([(0,), (1,), (2,), (0,), (1,), (3,), (0,), (2,), (1,)])
+    # Belady: 0 1 | 2 evicts 1 (next use furthest) | 0 hit | 1 miss, evict 2 | 3 miss, evict 1
+    # | 0 hit | 2 miss | 1 miss -> 7 misses
+    assert opt_cost(seq, inst) == 7
+
+
+@pytest.mark.parametrize("method", ["dp", "brute"])
+def test_overflowing_sequence_is_refused(method: str) -> None:
+    inst = Instance(Universe.chains(2, 2), 3, CostModel())
+    seq = [TimedRequest((0, 1), 0, 5), TimedRequest((2, 3), 1, 2)]  # pins 4 > 3
+    with pytest.raises(ValueError, match="capacity"):
+        opt_cost(seq, inst, method=method)
+
+
+def test_bad_inputs_are_refused() -> None:
+    inst = Instance(Universe.chains(2, 2), 3, CostModel())
+    with pytest.raises(ValueError, match="empty"):
+        opt_cost([], inst)
+    with pytest.raises(ValueError, match="not a root-to-block path"):
+        opt_cost(sequential([(1,)]), inst)
+    with pytest.raises(ValueError, match="unknown OPT method"):
+        opt_cost(sequential([(0,)]), inst, method="magic")
+    with pytest.raises(NotImplementedError):
+        opt_cost(sequential([(0,)]), Instance(inst.universe, 3, inst.cost, reuse="delayed"))

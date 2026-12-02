@@ -1,14 +1,14 @@
 """SIM-11: three hand-worked sequences with LRU, FIFO and OPT costs written out step by step.
 
 Each runs against the reference LRU/FIFO in tests/reference.py and, once Tejas's policies are
-registered, against the real "lru" and "fifo" too. OPT is checked by brute force here;
-Vyoman's solvers should match these numbers.
+registered, against the real "lru" and "fifo" too. OPT is checked with every solver.
 """
 
 import pytest
-from reference import RefFIFO, RefLRU, brute_opt
+from reference import RefFIFO, RefLRU
 
 from prefixadv.model import CostModel, Instance, TimedRequest, Universe
+from prefixadv.opt import opt_cost
 from prefixadv.policies.base import Policy, available, make_policy
 from prefixadv.simulator import simulate
 from prefixadv.timing import fits, sequential
@@ -95,11 +95,12 @@ def test_golden_fifo(case: str) -> None:
         assert simulate(p, seq, inst, check=True).cost == fifo, p.name
 
 
+@pytest.mark.parametrize("method", ["dp", "brute"])
 @pytest.mark.parametrize("case", CASES)
-def test_golden_opt(case: str) -> None:
+def test_golden_opt(case: str, method: str) -> None:
     inst, seq, _, _, opt = CASES[case]
     assert fits(seq, inst.capacity)
-    assert brute_opt(seq, inst) == opt
+    assert opt_cost(seq, inst, method=method) == opt
 
 
 def test_g1_step_costs() -> None:
