@@ -79,14 +79,6 @@ def load(name: str, limit: int | None = None) -> tuple[Universe, list[TimedReque
     return uni, seq, f"first {n:,} requests in file order"
 
 
-def redurate(seq: Sequence[TimedRequest], ticks_per_token: int) -> list[TimedRequest]:
-    """The same requests under another output-length duration model."""
-    durs = durations.from_output_length([r.output_length for r in seq], ticks_per_token, BASE)
-    return [
-        TimedRequest(r.blocks, r.start, r.start + d, r.output_length) for r, d in zip(seq, durs)
-    ]
-
-
 def _hours(seq: Sequence[TimedRequest]) -> float:
     return (max(r.end for r in seq) - min(r.start for r in seq)) * 1e-3 / 3600  # 1 tick = 1 ms
 
@@ -117,7 +109,8 @@ def concurrency_part() -> str:
         if name in BAILIAN:
             sens.append(f"| {name} | {TICKS_PER_TOKEN} | {_row(c)} |")
             for tpt in SENSITIVITY_TPT:
-                sens.append(f"| {name} | {tpt} | {_row(profile(redurate(seq, tpt)))} |")
+                c_tpt = profile(durations.redurate(seq, tpt, BASE))
+                sens.append(f"| {name} | {tpt} | {_row(c_tpt)} |")
         print(f"{name}: {len(seq)} requests, {time.time() - t0:.1f}s, {c}", flush=True)
         del uni, seq
         gc.collect()

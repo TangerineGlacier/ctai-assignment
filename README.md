@@ -5,9 +5,10 @@ CTAI group project; the build plan is in `docs/`.
 
 ## Setup
 
+`make setup` creates the venv, fetches and verifies the traces, and builds PrefixSim;
+see `docs/setup.md` for prerequisites and options. Then:
+
 ```bash
-uv venv --python 3.11
 source .venv/bin/activate
-uv pip install -e ".[dev]"
 make check
 ```

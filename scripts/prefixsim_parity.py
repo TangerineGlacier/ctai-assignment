@@ -19,7 +19,6 @@ See that doc for what each case is for and why the columns differ.
 
 from __future__ import annotations
 
-import json
 import random
 import re
 import subprocess
@@ -31,6 +30,7 @@ from pathlib import Path
 
 from prefixadv.model import CostModel, Instance, TimedRequest
 from prefixadv.policies.base import Policy, available, make_policy
+from prefixadv.prefixsim import write_jsonl as write_prefixsim_jsonl
 from prefixadv.simulator import SimResult, simulate
 from prefixadv.trace_io import build_universe
 
@@ -189,18 +189,6 @@ def emulate_prefixsim(
 
 
 # --- PrefixSim, the real binary ------------------------------------------------------------
-
-
-def write_prefixsim_jsonl(seq: Sequence[TimedRequest], path: Path) -> None:
-    """PrefixSim's JSONL: `timestamp` is the completion time and `timestamp_arrival` the
-    arrival (our write_trace uses `timestamp` for the start), sorted by completion as lcp
-    requires. Block ids are shifted by one so none is 0."""
-    with Path(path).open("w") as f:
-        for i in sorted(range(len(seq)), key=lambda i: (seq[i].end, i)):
-            r = seq[i]
-            rec = {"timestamp": r.end, "timestamp_arrival": r.start,
-                   "hash_ids": [blk + 1 for blk in r.blocks], "output_length": r.output_length}  # fmt: skip
-            f.write(json.dumps(rec) + "\n")
 
 
 def parse_results(text: str) -> dict[str, dict[str, float]]:

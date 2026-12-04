@@ -1,8 +1,27 @@
-# E1 Validate: compute saving against cache size per policy on real traces.
+# E1 Validate: compute saving against cache size per policy, on the first requests of each real
+# trace, at multiples of the slice's peak pinned blocks. Rows labelled '(PrefixSim)' are PrefixSim
+# on the same requests at the same sizes. Below 1x our simulator admits what fits and counts the
+# overflowed blocks as misses, while PrefixSim skips requests larger than the cache and leaves
+# them out of every count (D5, docs/e1_findings.md).
 experiment: E1
 results: experiments/results/e1.jsonl
+run:
+  slices:
+    - {name: traceA, path: data/bailian/qwen_traceA_blksz_16.jsonl, requests: 4000}
+    - {name: traceB, path: data/bailian/qwen_traceB_blksz_16.jsonl, requests: 4000}
+    - {name: thinking, path: data/bailian/qwen_thinking_blksz_16.jsonl, requests: 3000}
+    - {name: coder, path: data/bailian/qwen_coder_blksz_16.jsonl, requests: 3000}
+    - {name: freeinference, path: data/madsys/freeinference.lcp.zst, requests: 2000}
+    - {name: chutes, path: data/madsys/chutes.lcp.zst, requests: 2000}
+  multiples: [0.5, 1, 2, 4, 8]
+  read_trace: {tick_seconds: 0.001, intern: true, ticks_per_token: 30, base: 1}
+  read_lcp: {tick_us: 1000}
+  seed: 0
+  prefixsim:
+    bin: external/PrefixSim/_build/bin
+    algos: [lru, fifo, lfu, random, belady]
 figures:
-  - kind: saving_vs_capacity
+  - kind: saving_vs_multiple
     output: experiments/figures/e1_saving.pdf
   - kind: saving_vs_capacity_per_trace
     output: experiments/figures/e1_saving_per_trace.pdf
