@@ -147,3 +147,40 @@ def test_read_results_reports_bad_line(tmp_path: Path) -> None:
     path.write_text(json.dumps(ROWS[0]) + "\nnot json\n")
     with pytest.raises(ValueError, match="line 2"):
         plots.read_results(path)
+
+
+def test_saving_vs_multiple_averages_traces_at_each_multiple() -> None:
+    rows = []
+    for trace, peak, base in (("a", 100, 0.1), ("b", 7000, 0.3)):
+        for m in (0.5, 1, 2):
+            rows.append({"experiment": "E1", "trace": trace, "policy": "lru", "multiple": m,
+                         "capacity": max(1, round(m * peak)), "compute_saving": base * m,
+                         "hit_ratio": 0.0})
+            rows.append({"experiment": "E1", "trace": trace, "policy": "lru (PrefixSim)",
+                         "multiple": m, "capacity": max(1, round(m * peak)),
+                         "compute_saving": base, "hit_ratio": 0.0})
+    fig = plots.saving_vs_multiple(rows)
+    got = lines(fig)
+    assert got.keys() == {"lru", "lru (PrefixSim)"}
+    assert got["lru"][0] == [0.5, 1, 2]
+    assert got["lru"][1] == pytest.approx([0.1, 0.2, 0.4])
+    assert got["lru (PrefixSim)"] == ([0.5, 1, 2], pytest.approx([0.2, 0.2, 0.2]))
+    (ax,) = fig.axes
+    assert ax.get_xscale() == "log"
+    assert ax.get_ylim()[0] == 0
+    assert "multiple" in ax.get_xlabel()
+    assert plots.PLOTS["saving_vs_multiple"] is plots.saving_vs_multiple
+
+
+def test_saving_vs_multiple_filters_rows() -> None:
+    rows = [{"experiment": "E1", "trace": t, "policy": p, "multiple": 1, "capacity": 5,
+             "compute_saving": s, "hit_ratio": 0.0}
+            for t, p, s in (("a", "lru", 0.2), ("a", "fifo", 0.6), ("b", "lru", 0.4))]
+    got = lines(plots.saving_vs_multiple(rows, where={"policy": "lru"}))
+    assert got.keys() == {"lru"}
+    assert got["lru"][1] == pytest.approx([0.3])
+
+
+def test_saving_vs_multiple_needs_the_multiple_field() -> None:
+    with pytest.raises(ValueError, match="'multiple'"):
+        plots.saving_vs_multiple(E1_ROWS)
