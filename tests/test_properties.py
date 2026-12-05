@@ -16,10 +16,19 @@ from reference import (
 )
 
 from prefixadv.model import CostModel, Instance, Universe
+from prefixadv.policies.cost_aware import CostAware
+from prefixadv.policies.fifo import FIFO
+from prefixadv.policies.lfu import LFU
+from prefixadv.policies.lru import LRU
+from prefixadv.policies.random_leaf import RandomLeaf
+from prefixadv.policies.uniform_random import UniformRandom
 from prefixadv.simulator import simulate
 from prefixadv.timing import fits, sequential, with_durations
 
-POLICIES = [SmallestLeaf, SeededRandomLeaf, RefLRU, RefFIFO]
+POLICIES = [
+    SmallestLeaf, SeededRandomLeaf, RefLRU, RefFIFO,
+    LRU, FIFO, LFU, CostAware, RandomLeaf, UniformRandom,
+]  # fmt: skip
 
 
 @st.composite
