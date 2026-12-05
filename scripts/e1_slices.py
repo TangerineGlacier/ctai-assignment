@@ -11,18 +11,17 @@ diagnostics (PrefixSim's skipped requests, wall times, peak memory) to e1_slices
 `--table` prints the markdown tables of docs/e1_slices.md from an existing rows file.
 
 Our side uses the test-only stand-ins RefLRU/RefFIFO (tests/reference.py) until the registered
-"lru"/"fifo" land; the policy label says which ("lru (stand-in)" vs "lru (ours)"). PrefixSim's
-JSONL export, binary path and RESULT parser come from scripts/prefixsim_parity.py.
+"lru"/"fifo" land; the policy label says which ("lru (stand-in)" vs "lru (ours)"). Slice
+loading, capacities and the PrefixSim runs come from prefixadv.analysis.e1 and
+prefixadv.prefixsim; the binary path and the stand-ins from scripts/prefixsim_parity.py.
 """
 
 from __future__ import annotations
 
 import argparse
-import itertools
 import json
 import multiprocessing as mp
 import resource
-import subprocess
 import sys
 import time
 from collections.abc import Sequence
@@ -32,11 +31,12 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from prefixsim_parity import BIN, our_policy, parse_results, write_prefixsim_jsonl
+from prefixsim_parity import BIN, our_policy
 
-from prefixadv import trace_io
+from prefixadv import prefixsim, trace_io
+from prefixadv.analysis import e1
 from prefixadv.analysis.concurrency import suggest_capacity
-from prefixadv.analysis.e1 import run_e1
+from prefixadv.analysis.e1 import capacities, run_e1
 from prefixadv.model import TimedRequest
 from prefixadv.policies.base import available, register
 
@@ -73,20 +73,11 @@ def our_label(policy: str) -> str:
 def load_slice(trace: str, n: int, workdir: Path) -> list[TimedRequest]:
     """The first n requests of a trace in file order (Bailian: by start; lcp: by completion)."""
     if trace in BAILIAN:
-        # read_trace has no limit, so read the first n lines from a copy, not the whole file
-        part = workdir / f"{trace}_{n}.jsonl"
-        src = ROOT / "data" / "bailian" / f"qwen_{trace}_blksz_16.jsonl"
-        with src.open() as f, part.open("w") as g:
-            g.writelines(itertools.islice((ln for ln in f if ln.strip()), n))
-        _, seq = trace_io.read_trace(part, **BAILIAN_READ)
-        part.unlink()
-        return seq
-    _, seq = trace_io.read_lcp(ROOT / "data" / "madsys" / f"{trace}.lcp.zst", TICK_US, limit=n)
+        path = ROOT / "data" / "bailian" / f"qwen_{trace}_blksz_16.jsonl"
+        _, seq = e1.load_slice(path, n, **BAILIAN_READ)
+    else:
+        _, seq = e1.load_slice(ROOT / "data" / "madsys" / f"{trace}.lcp.zst", n, tick_us=TICK_US)
     return seq
-
-
-def capacities(peak: int, multiples: Sequence[float]) -> list[int]:
-    return [max(1, round(m * peak)) for m in multiples]
 
 
 def run_ours(name: str, seq: Sequence[TimedRequest], caps: Sequence[int]) -> list[dict]:
@@ -102,46 +93,28 @@ def run_prefixsim(
     name: str, seq: Sequence[TimedRequest], caps: Sequence[int], workdir: Path
 ) -> tuple[list[dict], dict[int, dict[str, int]]]:
     """Rows for PrefixSim's lru and fifo, and its skipped-request count per capacity."""
-    jsonl, lcp = workdir / f"{name}.jsonl", workdir / f"{name}.lcp"
-    write_prefixsim_jsonl(seq, jsonl)
-    subprocess.run([BIN / "traceConvLLM", "--input", jsonl, "--output", lcp],
-                   check=True, capture_output=True)  # fmt: skip
-    jsonl.unlink()
-    rows, skipped = [], {}
-    for k in caps:
-        run = subprocess.run(
-            [BIN / "prefixsim", "--trace", f"{lcp}.zst", "--cache-size", str(k),
-             "--algo", "lru,fifo", "--cost-model", COST_MODEL],
-            check=True, capture_output=True, text=True,
-        )  # fmt: skip
-        res = parse_results(run.stdout)
-        skipped[k] = {a: int(res[a]["n_req_skipped"]) for a in ("lru", "fifo")}
-        for algo in ("lru", "fifo"):
-            rows.append({"experiment": "E1", "trace": name, "policy": f"{algo} (PrefixSim)",
-                         "capacity": int(k), "compute_saving": float(res[algo]["compute_saving_ratio"]),
-                         "hit_ratio": float(res[algo]["block_hit_ratio"]),
-                         "source": "prefixsim", "cost_model": COST_MODEL})  # fmt: skip
-    Path(f"{lcp}.zst").unlink()
-    return rows, skipped
+    results = prefixsim.run(BIN, seq, caps, ["lru", "fifo"], COST_MODEL)
+    skipped: dict[int, dict[str, int]] = {}
+    for res in results:
+        skipped.setdefault(int(res["cache_size"]), {})[str(res["algo"])] = int(res["n_req_skipped"])
+    return [e1.prefixsim_row(name, res) for res in results], skipped
 
 
 def have_prefixsim() -> bool:
-    return (BIN / "prefixsim").exists() and (BIN / "traceConvLLM").exists()
+    return prefixsim.have_binaries(BIN)
 
 
 def job(trace: str, n: int, multiples: Sequence[float] = MULTIPLES) -> dict[str, Any]:
     """One slice: load, size, run both simulators. Runs in a spawned worker."""
     name = f"{trace}[:{n}]"
-    workdir = OUT / "e1_slices"
-    workdir.mkdir(parents=True, exist_ok=True)
     t0 = time.perf_counter()
-    seq = load_slice(trace, n, workdir)
+    seq = load_slice(trace, n, OUT)
     peak = suggest_capacity(seq)
     caps = capacities(peak, multiples)
     t1 = time.perf_counter()
     rows = run_ours(name, seq, caps)
     t2 = time.perf_counter()
-    ps_rows, skipped = run_prefixsim(name, seq, caps, workdir) if have_prefixsim() else ([], {})
+    ps_rows, skipped = run_prefixsim(name, seq, caps, OUT) if have_prefixsim() else ([], {})
     t3 = time.perf_counter()
     kb = 1024
     return {

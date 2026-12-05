@@ -3,7 +3,7 @@
 A results file is JSON Lines, one row per measurement. Every row has `experiment` and
 `policy`. Ratio rows (E2, E3, E7) add `method`, `length`, `capacity`, `evaluations`,
 `overlap`, `ratio`, `gap` and `seed`; E1 rows add `trace`, `capacity`, `compute_saving` and
-`hit_ratio`.
+`hit_ratio` (and `multiple` for the E1 runner's rows).
 
 Each plot function takes rows and an optional `where` filter ({field: value or list of
 values}) and returns a Figure; `save` writes it. "Best ratio" is the max ratio over every
@@ -176,8 +176,18 @@ def saving_vs_capacity_per_trace(rows: Iterable[Row], where: Where | None = None
     return saving_vs_capacity(rows, where, per_trace=True)
 
 
+def saving_vs_multiple(rows: Iterable[Row], where: Where | None = None) -> Figure:
+    """E1: compute saving against cache size as a multiple of each slice's peak pinned count,
+    one line per policy, mean over traces (whose absolute sizes differ)."""
+    fig = _lines(aggregate(rows, "multiple", "compute_saving", ("policy",), fmean, where),
+                 "Compute saving against cache size", "cache size (multiple of peak pinned)",
+                 "compute saving", logx=True)
+    fig.axes[0].set_ylim(bottom=0)
+    return fig
+
+
 PLOTS: dict[str, Callable[..., Figure]] = {
     f.__name__: f
     for f in (ratio_vs_length, ratio_vs_capacity, ratio_vs_evaluations, ratio_by_overlap,
-              saving_vs_capacity, saving_vs_capacity_per_trace)
+              saving_vs_capacity, saving_vs_capacity_per_trace, saving_vs_multiple)
 }

@@ -21,6 +21,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+from prefixadv.analysis.e1 import prefixsim_row as e1_row
+from prefixadv.prefixsim import parse_results
+
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / "external" / "PrefixSim" / "_build" / "bin"
 OUT = ROOT / "experiments" / "results" / "e1_prefixsim"
@@ -44,43 +47,6 @@ ALGOS = {
     "qwen3coder30b_blksz_16": ["lru", "fifo", "random_compute", "gdsf_compute",
                                "belady_compute"],
 }
-
-
-# --- parsing (tested in tests/test_e1_prefixsim.py) ----------------------------------------
-
-
-def _value(s: str) -> int | float | str:
-    for conv in (int, float):
-        try:
-            return conv(s)
-        except ValueError:
-            pass
-    return s
-
-
-def parse_results(text: str) -> list[dict]:
-    """Every `RESULT k=v ...` line of prefixsim's output, as a dict with numbers converted."""
-    out = []
-    for line in text.splitlines():
-        if line.startswith("RESULT "):
-            out.append({k: _value(v) for k, v in (f.split("=", 1) for f in line.split()[1:])})
-    return out
-
-
-def e1_row(trace: str, result: dict) -> dict:
-    """One E1 row. The policy names PrefixSim, so plots never mix it into our own series."""
-    if result.get("n_unexpected_eviction", 0) != 0:
-        raise ValueError(f"untrustworthy run (n_unexpected_eviction != 0): {result}")
-    return {
-        "experiment": "E1",
-        "trace": trace,
-        "policy": f"{result['algo']} (PrefixSim)",
-        "capacity": int(result["cache_size"]),
-        "compute_saving": float(result["compute_saving_ratio"]),
-        "hit_ratio": float(result["block_hit_ratio"]),
-        "source": "prefixsim",
-        "cost_model": str(result["cost_model"]),
-    }
 
 
 # --- running -------------------------------------------------------------------------------

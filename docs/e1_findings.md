@@ -176,6 +176,11 @@ each slice's peak in-flight block count.
   tested that explanation.
 - **Hit ratio equals compute saving under uniform cost** on every row, as it must. Only the
   weighted cost can tell them apart.
+- **At 0.5x the two count different requests (D5 below).** Our simulator admits what fits of a
+  request larger than the cache and counts the overflowed blocks as misses; PrefixSim skips such
+  a request and leaves it out of every count. `experiments/results/e1_slices_meta.json` records
+  PrefixSim skipping 49 requests at chutes[:2000] 0.5x and 100 at chutes[:5000] 0.5x (none
+  elsewhere), so those two rows compare different request sets.
 
 ### Why they differ: six modelling differences
 
@@ -254,7 +259,13 @@ scripts/fetch_traces.sh                      # the six traces into data/
 python scripts/e1_prefixsim.py --jobs 8      # the PrefixSim grid (hours; resumable)
 python scripts/e1_slices.py --jobs 3         # our simulator against PrefixSim on slices
 python scripts/e1_compare_plots.py           # the three charts and the tables above
+python -m prefixadv.experiments experiments/configs/e1.yaml --run   # E1 rows and figures
 ```
+
+The last command runs every parameter from `experiments/configs/e1.yaml` and writes
+`experiments/results/e1.jsonl` and the two E1 figures. It needs registered policies (it uses every
+registered one unless the config lists `policies`); without the PrefixSim binary it skips the
+PrefixSim rows.
 
 The PrefixSim grid needs the built PrefixSim binary (`docs/prefixsim_parity.md` has the steps).
 Each PrefixSim run is limited to 2 GB of memory by the script, so a run that would exhaust the

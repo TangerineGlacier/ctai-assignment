@@ -6,6 +6,8 @@ from __future__ import annotations
 import random
 from collections.abc import Sequence
 
+from prefixadv.model import TimedRequest
+
 
 def fixed(n: int, ticks: int) -> list[int]:
     """Every request lasts `ticks`."""
@@ -21,6 +23,16 @@ def from_output_length(
     if any(length < 0 for length in output_lengths):
         raise ValueError("output lengths cannot be negative")
     return [max(1, base + ticks_per_token * length) for length in output_lengths]
+
+
+def redurate(
+    seq: Sequence[TimedRequest], ticks_per_token: int, base: int = 1
+) -> list[TimedRequest]:
+    """The same requests with end = start + from_output_length's duration."""
+    durs = from_output_length([r.output_length for r in seq], ticks_per_token, base)
+    return [
+        TimedRequest(r.blocks, r.start, r.start + d, r.output_length) for r, d in zip(seq, durs)
+    ]
 
 
 def sampled(n: int, low: int, high: int, seed: int) -> list[int]:

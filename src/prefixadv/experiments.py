@@ -21,6 +21,7 @@ whose `experiment` matches the config are plotted.
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -29,7 +30,7 @@ from typing import Any
 
 import yaml
 
-from prefixadv.analysis import plots
+from prefixadv.analysis import e1, plots
 
 EXPERIMENTS = tuple(f"E{i}" for i in range(1, 8))
 
@@ -50,6 +51,7 @@ class Config:
     experiment: str
     results: Path
     figures: list[FigureSpec]
+    run: dict[str, Any] = field(default_factory=dict)
 
 
 def _keys(d: dict[str, Any], required: set[str], optional: set[str], where: str) -> None:
@@ -77,23 +79,26 @@ def load_config(path: str | Path) -> Config:
     raw = yaml.safe_load(Path(path).read_text())
     if not isinstance(raw, dict):
         raise ConfigError(f"{path}: config must be a mapping")
-    _keys(raw, {"experiment", "results", "figures"}, set(), str(path))
+    _keys(raw, {"experiment", "results", "figures"}, {"run"}, str(path))
     if raw["experiment"] not in EXPERIMENTS:
         raise ConfigError(f"{path}: unknown experiment {raw['experiment']!r}; expected E1-E7")
     figs = raw["figures"]
     if not isinstance(figs, list) or not 1 <= len(figs) <= 2:
         raise ConfigError(f"{path}: 'figures' must list one or two figures")
+    run = raw.get("run", {})
+    if not isinstance(run, dict):
+        raise ConfigError(f"{path}: 'run' must be a mapping")
     return Config(
         raw["experiment"],
         Path(raw["results"]),
         [_figure(f, f"{path} figure {i + 1}") for i, f in enumerate(figs)],
+        run,
     )
 
 
 # --- run step -------------------------------------------------------------------------------
-# Each experiment's runner writes its rows to config.results. Register them here as they land,
-# e.g. RUNNERS["E1"] = prefixadv.analysis.e1.run.
-RUNNERS: dict[str, Callable[[Config], None]] = {}
+# Each experiment's runner reads config.run and writes its rows to config.results.
+RUNNERS: dict[str, Callable[[Config], None]] = {"E1": e1.run_config}
 
 
 def run_experiment(config: Config) -> None:
@@ -136,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
             run_experiment(config)
         for path in make_figures(config):
             print(path)
-    except (OSError, ValueError, yaml.YAMLError) as e:
+    except (OSError, ValueError, yaml.YAMLError, subprocess.CalledProcessError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     return 0

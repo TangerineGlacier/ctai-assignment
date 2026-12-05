@@ -1,6 +1,8 @@
 """N10: one command regenerates an experiment's figures from its YAML config."""
 
+import importlib.util
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -149,3 +151,71 @@ def test_shipped_configs_are_valid(name: str) -> None:
     cfg = experiments.load_config(REPO / "experiments" / "configs" / name)
     assert cfg.experiment == name.removesuffix(".yaml").upper()
     assert cfg.results == Path("experiments/results") / name.replace(".yaml", ".jsonl")
+
+
+def test_run_mapping_is_kept_unvalidated(tmp_path: Path) -> None:
+    cfg = experiments.load_config(write_config(tmp_path, run={"a": 1}))
+    assert cfg.run == {"a": 1}
+    assert experiments.load_config(write_config(tmp_path)).run == {}
+
+
+def test_run_must_be_a_mapping(tmp_path: Path) -> None:
+    with pytest.raises(experiments.ConfigError, match="'run' must be a mapping"):
+        experiments.load_config(write_config(tmp_path, run=[1]))
+
+
+def test_e1_runner_is_registered() -> None:
+    from prefixadv.analysis import e1
+
+    assert experiments.RUNNERS["E1"] is e1.run_config
+    assert "E2" not in experiments.RUNNERS
+
+
+def test_cli_reports_a_failed_subprocess(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(config: experiments.Config) -> None:
+        raise subprocess.CalledProcessError(3, ["prefixsim"])
+
+    monkeypatch.setitem(experiments.RUNNERS, "E2", fail)
+    code, out, err = run(capsys, str(write_config(tmp_path)), "--run")
+    assert code == 1
+    assert err.startswith("error:")
+    assert out == ""
+
+
+def _concurrency_table():  # type: ignore[no-untyped-def]
+    spec = importlib.util.spec_from_file_location(
+        "concurrency_table_for_e1_config", REPO / "scripts" / "concurrency_table.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_shipped_e1_config_runs_every_slice() -> None:
+    ct = _concurrency_table()
+    cfg = experiments.load_config(REPO / "experiments" / "configs" / "e1.yaml")
+    assert [f.kind for f in cfg.figures] == ["saving_vs_multiple", "saving_vs_capacity_per_trace"]
+    assert [f.output for f in cfg.figures] == [
+        Path("experiments/figures/e1_saving.pdf"),
+        Path("experiments/figures/e1_saving_per_trace.pdf"),
+    ]
+    run_ = cfg.run
+    assert set(run_) == {"slices", "multiples", "read_trace", "read_lcp", "seed", "prefixsim"}
+    assert run_["slices"] == [
+        {"name": "traceA", "path": "data/bailian/qwen_traceA_blksz_16.jsonl", "requests": 4000},
+        {"name": "traceB", "path": "data/bailian/qwen_traceB_blksz_16.jsonl", "requests": 4000},
+        {"name": "thinking", "path": "data/bailian/qwen_thinking_blksz_16.jsonl",
+         "requests": 3000},
+        {"name": "coder", "path": "data/bailian/qwen_coder_blksz_16.jsonl", "requests": 3000},
+        {"name": "freeinference", "path": "data/madsys/freeinference.lcp.zst", "requests": 2000},
+        {"name": "chutes", "path": "data/madsys/chutes.lcp.zst", "requests": 2000},
+    ]
+    assert run_["multiples"] == [0.5, 1, 2, 4, 8]
+    assert run_["read_trace"] == {"tick_seconds": ct.TICK_SECONDS, "intern": True,
+                                  "ticks_per_token": ct.TICKS_PER_TOKEN, "base": ct.BASE}
+    assert run_["read_lcp"] == {"tick_us": ct.TICK_US}
+    assert run_["seed"] == 0
+    assert run_["prefixsim"] == {"bin": "external/PrefixSim/_build/bin",
+                                 "algos": ["lru", "fifo", "lfu", "random", "belady"]}
