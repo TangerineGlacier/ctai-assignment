@@ -68,7 +68,7 @@ def cmd_ratio(args: argparse.Namespace) -> int:
         best = opt.opt_cost(seq, instance, method=args.opt)
     except NotImplementedError:
         print(f"policy cost: {result.cost}")
-        print("OPT cost:    not available yet (prefixadv.opt.opt_cost is not implemented)")
+        print("OPT cost:    not available (no solver for delayed reuse yet)")
         return 2
     ratio = Fraction(result.cost, best)
     print(f"policy:      {args.policy}")
@@ -88,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--capacity", required=True, type=int)
     r.add_argument("--seq-file", required=True, type=Path)
     r.add_argument("--cost", default="uniform", help="uniform or linear:A,B")
-    r.add_argument("--opt", default="dp", help="OPT solver: dp, ilp or brute")
+    r.add_argument("--opt", default="dp", help="OPT solver: dp (default), ilp or brute")
     r.add_argument("--seed", default=0, type=int)
     r.set_defaults(func=cmd_ratio)
     return parser

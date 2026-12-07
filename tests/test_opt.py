@@ -9,6 +9,7 @@ from reference import RefLRU, SmallestLeaf, random_case
 from prefixadv.model import CostModel, Instance, TimedRequest, Universe
 from prefixadv.opt import dp, ilp, opt_cost
 from prefixadv.opt.brute import brute_opt
+from prefixadv.policies.base import available, make_policy
 from prefixadv.simulator import simulate
 from prefixadv.timing import pinned_sets, sequential, start_order
 
@@ -57,10 +58,14 @@ def test_on_demand_eviction_loses_nothing(overlap: bool) -> None:
 
 @pytest.mark.parametrize("overlap", [False, True])
 def test_policies_never_beat_opt(overlap: bool) -> None:
-    for inst, seq in _batch(20 + overlap, 100, overlap):
+    """Every registered policy, plus the test-only ones, on every seed tried."""
+    names = available()
+    assert names, "no policies registered"
+    for n, (inst, seq) in enumerate(_batch(20 + overlap, 100, overlap)):
         best = opt_cost(seq, inst)
-        for policy in (RefLRU(), SmallestLeaf()):
-            assert simulate(policy, seq, inst).cost >= best
+        for policy in [RefLRU(), SmallestLeaf()] + [make_policy(name) for name in names]:
+            cost = simulate(policy, seq, inst, seed=n).cost
+            assert cost >= best, (policy.name, inst, seq)
 
 
 @pytest.mark.parametrize("overlap", [False, True])
