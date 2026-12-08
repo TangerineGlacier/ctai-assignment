@@ -162,7 +162,7 @@ def ratio_by_overlap(rows: Iterable[Row], where: Where | None = None) -> Figure:
         heights = [got.get(p, math.nan) for p in policies]
         offsets = [j + (i - 0.5) * width for j in range(len(policies))]
         ax.bar(offsets, heights, width, label="overlap" if overlap else "no overlap")
-    ax.set_xticks(range(len(policies)), policies)
+    ax.set_xticks(range(len(policies)), policies, rotation=20, ha="right")  # long names overlap
     ax.legend(fontsize="small")
     return fig
 

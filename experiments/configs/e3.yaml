@@ -3,9 +3,13 @@
 # beam and mcts join the methods list once they exist.
 experiment: E3
 results: experiments/results/e3.jsonl
-figures:
+figures:  # one per policy: LFU's much higher ratios would hide LRU's method comparison
   - kind: ratio_vs_evaluations
-    output: experiments/figures/e3_evaluations.pdf
+    output: experiments/figures/e3_evaluations_lru.pdf
+    where: {policy: lru}
+  - kind: ratio_vs_evaluations
+    output: experiments/figures/e3_evaluations_lfu.pdf
+    where: {policy: lfu}
 run:
   universes: [[3, 4, 0]]
   capacities: [6]
