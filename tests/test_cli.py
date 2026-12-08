@@ -83,3 +83,24 @@ def test_holes_flag(capsys: pytest.CaptureFixture[str]) -> None:
         lines = dict(line.split(":", 1) for line in out.strip().splitlines())
         costs[bool(flag)] = int(lines["OPT cost"])
     assert costs[True] <= costs[False]
+
+
+def test_delayed_reuse_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    code, out, _ = run(
+        capsys, "ratio", "--policy", "test_smallest_leaf", "--chains", "3x4",
+        "--capacity", "6", "--seq-file", str(EXAMPLE), "--reuse", "delayed",
+    )
+    assert code == 0
+    lines = dict(line.split(":", 1) for line in out.strip().splitlines())
+    assert int(lines["policy cost"]) >= int(lines["OPT cost"]) > 0
+
+
+def test_overflow_still_prints_the_policy_cost(capsys: pytest.CaptureFixture[str]) -> None:
+    code, out, err = run(
+        capsys, "ratio", "--policy", "test_smallest_leaf", "--chains", "3x4",
+        "--capacity", "4", "--seq-file", str(EXAMPLE),
+    )
+    assert code == 2
+    assert "policy cost:" in out
+    assert "not defined" in out
+    assert "rule 9 overflow" in err

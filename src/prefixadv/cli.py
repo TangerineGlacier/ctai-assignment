@@ -57,7 +57,8 @@ def read_sequence(path: Path, universe: Universe) -> list[TimedRequest]:
 
 
 def cmd_ratio(args: argparse.Namespace) -> int:
-    instance = Instance(args.chains, args.capacity, CostModel.parse(args.cost), holes=args.holes)
+    instance = Instance(args.chains, args.capacity, CostModel.parse(args.cost), args.reuse,
+                        holes=args.holes)  # fmt: skip
     seq = read_sequence(args.seq_file, instance.universe)
     if not fits(seq, instance.capacity):
         print("warning: some pinned set exceeds the capacity; rule 9 overflow applies",
@@ -66,10 +67,16 @@ def cmd_ratio(args: argparse.Namespace) -> int:
     result = simulate(policy, seq, instance, seed=args.seed)
     try:
         best = opt.opt_cost(seq, instance, method=args.opt)
-    except NotImplementedError:  # pragma: no cover - only delayed reuse is left
+    except NotImplementedError as e:  # a solver without delayed reuse
         print(f"policy cost: {result.cost}")
-        print("OPT cost:    not available (no solver for delayed reuse yet)")
+        print(f"OPT cost:    not available ({e})")
         return 2
+    except ValueError as e:
+        if not fits(seq, instance.capacity):  # OPT is undefined once rule 9 applies
+            print(f"policy cost: {result.cost}")
+            print("OPT cost:    not defined (a pinned set exceeds the capacity)")
+            return 2
+        raise ValueError(e) from e
     ratio = Fraction(result.cost, best)
     print(f"policy:      {args.policy}")
     print(f"policy cost: {result.cost}")
@@ -93,6 +100,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "dp, gap, ilp, sat or brute")  # fmt: skip
     r.add_argument("--seed", default=0, type=int)
     r.add_argument("--holes", action="store_true", help="stretch B: any unpinned block may go")
+    r.add_argument("--reuse", default="immediate", choices=["immediate", "delayed"],
+                   help="immediate (version 1, default) or delayed (version 2)")  # fmt: skip
     r.set_defaults(func=cmd_ratio)
     return parser
 
