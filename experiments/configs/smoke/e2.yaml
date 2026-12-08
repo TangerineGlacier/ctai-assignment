@@ -1,0 +1,25 @@
+# Smoke test for the E2 pipeline: a tiny grid that runs in about a minute. Results and figures
+# go under experiments/results/smoke/, which git ignores.
+experiment: E2
+results: experiments/results/smoke/e2.jsonl
+figures:
+  - kind: ratio_vs_length
+    output: experiments/results/smoke/e2_length.pdf
+    where: {overlap: false}
+  - kind: ratio_vs_capacity_share
+    output: experiments/results/smoke/e2_capacity.pdf
+    where: {overlap: false}
+run:
+  universes: [[2, 2, 0], [3, 4, 0]]
+  capacities: [min, max]
+  lengths: [10, 20]
+  costs: [uniform, "linear:1,1"]
+  durations: [[1], [1, 2, 4]]
+  policies: [lru, fifo, lfu, cost_aware, random_leaf, random]
+  methods: [local_search]
+  budgets: [300]
+  seeds: [0]
+  restarts: 3
+  search_seeds: 4
+  final_seeds: 200
+  workers: 0

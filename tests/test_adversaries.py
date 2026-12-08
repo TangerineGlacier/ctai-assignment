@@ -118,3 +118,25 @@ def test_searches_never_spend_more_than_the_budget(
         calls.clear()
         method.search("lru", BASELINE, 6, [1, 2], budget, 0)
         assert len(calls) <= budget
+
+
+def test_random_legal_always_fits_and_matches_plain_draws_without_overlap() -> None:
+    import random
+
+    from prefixadv.adversary.base import random_legal
+
+    uni = Universe.chains(3, 4)
+    moves = alphabet(uni, [1, 2, 4])
+    for seed in range(30):
+        picked = random_legal(random.Random(seed), uni, moves, 20, 4)  # the tightest K
+        assert picked is not None and fits(build(uni, picked), 4)
+    plain = alphabet(uni, [1])
+    a, b = random.Random(5), random.Random(5)
+    assert random_legal(a, uni, plain, 15, 6) == [b.choice(plain) for _ in range(15)]
+
+
+def test_searches_find_sequences_with_a_tight_cache_and_overlap() -> None:
+    inst = Instance(Universe.chains(2, 2), 2, CostModel())  # K = D: overlap rarely fits
+    for method in (RandomSearch(), LocalSearch()):
+        finds = method.search("lru", inst, 20, [1, 2, 4], 30, 0)
+        assert finds and all(fits(f.seq, 2) for f in finds)

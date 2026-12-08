@@ -1,6 +1,20 @@
 # E3 Search methods: best ratio against evaluations (1e2 to 1e5), per method.
+# The plan 6.4 instance, without and with overlap, for LRU and LFU, three search seeds each.
+# beam and mcts join the methods list once they exist.
 experiment: E3
 results: experiments/results/e3.jsonl
 figures:
   - kind: ratio_vs_evaluations
     output: experiments/figures/e3_evaluations.pdf
+run:
+  universes: [[3, 4, 0]]
+  capacities: [6]
+  lengths: [20]
+  costs: [uniform]
+  durations: [[1], [1, 2, 4]]
+  policies: [lru, lfu]
+  methods: [random_search, cruel, local_search]
+  budgets: [100, 1000, 10000, 100000]
+  seeds: [0, 1, 2]
+  restarts: 3
+  workers: 0

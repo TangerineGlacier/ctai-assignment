@@ -3,6 +3,7 @@ Owned by Tejas after this stub."""
 
 from __future__ import annotations
 
+import random
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
@@ -65,3 +66,29 @@ def require_deterministic(policy_name: str, method: str) -> None:
 def ranked(found: Sequence[Found], keep: int) -> list[Found]:
     """The `keep` best finds: highest ratio first, then the larger gap, then the earlier find."""
     return sorted(found, key=lambda f: (-f.result.ratio, -f.result.gap, f.evaluations))[:keep]
+
+
+def random_legal(
+    rng: random.Random, universe: Universe, moves: Sequence[Move], length: int, capacity: int
+) -> list[Move] | None:
+    """A random sequence of moves that fits, built one move at a time: each step draws
+    uniformly from the moves that keep the pinned set within the capacity at that start.
+
+    This is exact: request i starts after every earlier one, so it can only change the pinned
+    sets from its own start on, and those are checked as they are built. With every duration
+    1 nothing earlier is still in flight, every move is legal, and this draws exactly as
+    `rng.choice(moves)` would. Drawing whole sequences and rejecting illegal ones instead
+    almost never succeeds when the cache is small and requests overlap. Returns None if some
+    step has no legal move, which cannot happen when every single path fits: the root of the
+    latest request still in flight adds no new block."""
+    paths = {b: frozenset(universe.path(b)) for b, _ in moves}
+    chosen: list[Move] = []
+    for i in range(length):
+        pinned: frozenset[BlockId] = frozenset().union(
+            *(paths[b] for j, (b, d) in enumerate(chosen) if j + d > i)
+        )
+        legal = [m for m in moves if len(pinned | paths[m[0]]) <= capacity]
+        if not legal:
+            return None
+        chosen.append(rng.choice(legal))
+    return chosen
