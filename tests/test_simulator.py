@@ -97,6 +97,7 @@ def test_non_path_requests_are_rejected() -> None:
         simulate(SmallestLeaf(), sequential([(1,)]), Instance(U, 2, CostModel()))
 
 
-def test_delayed_reuse_is_not_built_yet() -> None:
-    with pytest.raises(NotImplementedError):
-        simulate(SmallestLeaf(), sequential([(0,)]), Instance(U, 2, CostModel(), "delayed"))
+def test_delayed_reuse_with_holes_is_refused() -> None:
+    with pytest.raises(ValueError, match="rule 14"):
+        simulate(SmallestLeaf(), sequential([(0,)]),
+                 Instance(U, 2, CostModel(), "delayed", holes=True))  # fmt: skip
