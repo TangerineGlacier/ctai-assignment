@@ -148,11 +148,20 @@ def opt_cost(
     seq: Sequence[TimedRequest], instance: Instance, time_limit: float | None = None
 ) -> int:
     """OPT by the gap program. Raises ValueError if some pinned set exceeds the capacity, and
-    RuntimeError if HiGHS does not prove an optimum (for example on hitting `time_limit`)."""
+    RuntimeError if HiGHS does not prove an optimum (for example on hitting `time_limit`).
+
+    With holes the LP relaxation is integral (interval matrix), so its optimum is OPT and no
+    branching is needed; the integer program is still run if the LP value is ever fractional."""
     m = build(seq, instance)
     if m.nvar == 0:
         return m.constant
     cons, bounds = _program(m, len(seq))
+    if instance.holes:
+        lp = milp(-m.weight, constraints=cons, bounds=bounds)
+        if lp.status == 0 and lp.x is not None:
+            total = m.constant + lp.fun
+            if abs(total - round(total)) <= 1e-6:
+                return round(total)
     options: dict[str, float] = {"mip_rel_gap": 0.0}
     if time_limit is not None:
         options["time_limit"] = time_limit
