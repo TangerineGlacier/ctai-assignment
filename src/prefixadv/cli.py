@@ -88,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--capacity", required=True, type=int)
     r.add_argument("--seq-file", required=True, type=Path)
     r.add_argument("--cost", default="uniform", help="uniform or linear:A,B")
-    r.add_argument("--opt", default="dp", help="OPT solver: dp (default), ilp or brute")
+    r.add_argument("--opt", default="dp", help="OPT solver: dp (default), ilp, gap, sat or brute")
     r.add_argument("--seed", default=0, type=int)
     r.add_argument("--holes", action="store_true", help="stretch B: any unpinned block may go")
     r.set_defaults(func=cmd_ratio)
