@@ -1,6 +1,7 @@
 """OPT solvers (plan §5, §9): DP against brute force on random tiny instances, with and without
 overlap, plus the properties every optimum must have."""
 
+import dataclasses
 import random
 
 import pytest
@@ -40,6 +41,68 @@ def test_three_solvers_agree(overlap: bool) -> None:
         want = brute_opt(seq, inst)
         assert dp.opt_cost(seq, inst) == want, (inst, seq)
         assert ilp.opt_cost(seq, inst) == want, (inst, seq)
+
+
+# --- stretch B: holes (plan §2.7, §5.7) ------------------------------------------------------
+
+
+def _holes_batch(seed: int, n: int, overlap: bool) -> list:
+    """Holes blow up the DP and brute-force state spaces, so keep sequences to 8 requests."""
+    return [(dataclasses.replace(inst, holes=True), seq)
+            for inst, seq in _batch(seed, n, overlap, max_requests=8)]
+
+
+def test_holes_keep_a_deep_block_whose_parent_was_evicted() -> None:
+    """chains(2, 2): session A is 0-1, B is 2-3. K = 2, c(d) = d.
+
+      (0,1)  miss both, pay 1 + 2 = 3                  cache {0,1}
+      (2,)   miss, pay 1; one block must go.
+             leaf-only: only 1 is a leaf -> {0,2}      with holes: evict 0 -> {1,2}
+      (0,1)  leaf-only: hit 0, miss 1, pay 2           with holes: miss 0, hit 1, pay 1
+    OPT is 6 without holes and 5 with them."""
+    inst = Instance(Universe.chains(2, 2), 2, CostModel(0, 1))
+    seq = sequential([(0, 1), (2,), (0, 1)])
+    holed = dataclasses.replace(inst, holes=True)
+    for method in ("dp", "ilp", "brute"):
+        assert opt_cost(seq, inst, method=method) == 6, method
+        assert opt_cost(seq, holed, method=method) == 5, method
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_holes_solvers_agree(overlap: bool) -> None:
+    for inst, seq in _holes_batch(100 + overlap, 60, overlap):
+        want = brute_opt(seq, inst)
+        assert dp.opt_cost(seq, inst) == want, (inst, seq)
+        assert ilp.opt_cost(seq, inst) == want, (inst, seq)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("overlap", [False, True])
+def test_holes_all_solvers_agree(overlap: bool) -> None:
+    """The stretch B cross-check plan §5.7 asks for before any holes ratio is reported."""
+    for inst, seq in _holes_batch(110 + overlap, 300, overlap):
+        want = brute_opt(seq, inst)
+        assert dp.opt_cost(seq, inst) == want, (inst, seq)
+        assert ilp.opt_cost(seq, inst) == want, (inst, seq)
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_holes_never_cost_more(overlap: bool) -> None:
+    """Holes only add eviction choices, so OPT with holes is at most OPT without."""
+    for inst, seq in _holes_batch(120 + overlap, 100, overlap):
+        assert dp.opt_cost(seq, inst) <= dp.opt_cost(seq, dataclasses.replace(inst, holes=False))
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_holes_on_demand_eviction_loses_nothing(overlap: bool) -> None:
+    for inst, seq in _holes_batch(130 + overlap, 40, overlap):
+        assert brute_opt(seq, inst, lazy=False) == brute_opt(seq, inst), (inst, seq)
+
+
+def test_simulator_refuses_holes_for_now() -> None:
+    inst = Instance(Universe.chains(2, 2), 3, CostModel(), holes=True)
+    with pytest.raises(NotImplementedError, match="holes"):
+        simulate(RefLRU(), sequential([(0,)]), inst)
 
 
 def test_the_overlap_batch_really_overlaps() -> None:

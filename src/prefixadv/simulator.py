@@ -45,6 +45,8 @@ def simulate(
     """
     if instance.reuse != "immediate":
         raise NotImplementedError("delayed reuse (version 2) is not implemented yet")
+    if instance.holes:
+        raise NotImplementedError("caches with holes (stretch B) are not simulated yet")
     uni, cost_of = instance.universe, instance.cost.cost
     for i, r in enumerate(seq):
         if not uni.is_path(r.blocks):

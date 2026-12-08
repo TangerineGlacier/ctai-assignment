@@ -13,6 +13,10 @@ Prefix closure makes the resident part of P_t a prefix of it, so "not resident b
 exactly a miss and the objective needs no extra variables. The program may evict at any start,
 not only when space is needed; that does not change the optimum (plan §5.1).
 
+With `instance.holes` (stretch B, plan §5.7) the prefix-closed constraint is dropped. The
+objective stays right, because each non-resident block on the path is paid for wherever it
+sits.
+
 Only blocks that some request uses get variables; any other block would stay at 0 anyway.
 """
 
@@ -83,6 +87,8 @@ def opt_cost(seq: Sequence[TimedRequest], instance: Instance, time_limit: float 
             if b not in entering:
                 le_zero(var(b, t), var(b, t - 1))
     for t in range(1, n + 1):
+        if instance.holes:
+            break  # stretch B drops prefix closure; the objective is unchanged
         for b in blocks:
             p = uni.parent[b]
             if p is not None:

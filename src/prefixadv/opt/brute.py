@@ -34,8 +34,10 @@ def brute_opt(seq: Sequence[TimedRequest], instance: Instance, lazy: bool = True
 
     `lazy=True` follows rule 8: evict only at a start and only as much as space needs.
     `lazy=False` may also evict any further unpinned leaves at every start. The two agree
-    (the exchange argument of plan §5.1); tests check that."""
-    uni, k, cost = instance.universe, instance.capacity, instance.cost
+    (the exchange argument of plan §5.1); tests check that.
+
+    With `instance.holes` (stretch B) any unpinned block may be evicted, not only a leaf."""
+    uni, k, cost, holes = instance.universe, instance.capacity, instance.cost, instance.holes
     order = _start_order(seq)
     pins: list[frozenset[BlockId]] = []
     for step in range(len(order)):
@@ -60,7 +62,7 @@ def brute_opt(seq: Sequence[TimedRequest], instance: Instance, lazy: bool = True
                 if lazy:
                     continue
             for b in cur:
-                if b in pinned or any(c in cur for c in uni.children[b]):
+                if b in pinned or (not holes and any(c in cur for c in uni.children[b])):
                     continue
                 nxt = cur - {b}
                 if nxt not in seen:
@@ -73,10 +75,9 @@ def brute_opt(seq: Sequence[TimedRequest], instance: Instance, lazy: bool = True
         if step == len(order):
             return 0
         blocks = seq[order[step]].blocks
-        h = 0
-        while h < len(blocks) and blocks[h] in state:
-            h += 1
-        paid = sum(cost.cost(d) for d in range(h + 1, len(blocks) + 1))
+        # every block not resident is paid for; without holes that is exactly the suffix
+        # after the hit length, because the resident set is prefix-closed
+        paid = sum(cost.cost(d) for d, b in enumerate(blocks, start=1) if b not in state)
         return paid + min(go(step + 1, s) for s in shrink(state | set(blocks), pins[step]))
 
     return go(0, frozenset())

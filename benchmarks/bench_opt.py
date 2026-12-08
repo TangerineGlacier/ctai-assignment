@@ -72,7 +72,8 @@ def main() -> None:
     ap.add_argument("--durations", default="1;1,2,4", help="duration sets, ';'-separated")
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--budget", type=float, default=20.0, help="seconds per solve before skipping")
-    ap.add_argument("--solvers", default="dp,ilp")
+    ap.add_argument("--solvers", default="dp,ilp", help="any of dp, ilp")
+    ap.add_argument("--holes", action="store_true", help="stretch B: any unpinned block may go")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
@@ -93,7 +94,7 @@ def main() -> None:
                         k = (d + s + len(uni) - 1) // 2
                         rng = random.Random(args.seed)
                         seqs = [make_seq(uni, k, n, durs, rng) for _ in range(args.reps)]
-                        inst = Instance(uni, k, CostModel())
+                        inst = Instance(uni, k, CostModel(), holes=args.holes)
                         costs: dict[str, list[int]] = {}
                         for solver in solvers:
                             shape = (solver, d, s, n, tuple(durs))
@@ -118,7 +119,7 @@ def main() -> None:
                                 "capacity": k, "length": n, "durations": durs,
                                 "mean_s": sum(times) / len(times), "max_s": max(times),
                                 "dp_peak_frontier": max(peaks) if peaks else None,
-                                "solved": len(times), "seed": args.seed,
+                                "solved": len(times), "seed": args.seed, "holes": args.holes,
                             }
                             print(f"| {solver} | {m} | {d} | {s} | {k} | {n} | "
                                   f"{','.join(map(str, durs))} | {row['mean_s']:.4f} | "
@@ -126,8 +127,8 @@ def main() -> None:
                                   flush=True)
                             if out:
                                 out.write(json.dumps(row) + "\n")
-                        if len(costs) == 2 and len(costs["dp"]) == len(costs["ilp"]):
-                            assert costs["dp"] == costs["ilp"], (m, d, s, n, durs, costs)
+                        done = [c for c in costs.values() if len(c) == len(seqs)]
+                        assert all(c == done[0] for c in done), (m, d, s, n, durs, costs)
     if out:
         out.close()
 

@@ -11,6 +11,10 @@ End events change no state; they only shrink the pinned sets that later starts s
 come precomputed from `timing.pinned_sets`. Evicting only when space is needed loses nothing
 (the exchange argument; `brute_opt(lazy=False)` checks it in the tests).
 
+With `instance.holes` (stretch B, plan §5.7) the state may be any set of at most K blocks, every
+non-resident block of the request is paid for, and any unpinned block may be evicted. The
+frontier grows much faster, so use it on tiny cases only.
+
 `step` is exposed on its own so search methods can keep a frontier per search node and extend it
 one request at a time.
 """
@@ -18,6 +22,7 @@ one request at a time.
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
+from itertools import combinations
 
 from prefixadv.model import BlockId, Instance, Request, TimedRequest, Universe
 from prefixadv.timing import pinned_sets, start_order
@@ -31,12 +36,17 @@ def initial_frontier() -> Frontier:
 
 
 def _shrink(
-    state: State, excess: int, pinned: Collection[BlockId], universe: Universe
-) -> set[State]:
-    """Every prefix-closed subset of `state` with `excess` fewer blocks that keeps `pinned`.
+    state: State, excess: int, pinned: Collection[BlockId], universe: Universe, holes: bool
+) -> set[State] | list[State]:
+    """Every subset of `state` with `excess` fewer blocks that keeps `pinned` and, without
+    holes, stays prefix-closed.
 
-    Removed one unpinned leaf at a time, level by level with duplicates merged, so each subset
-    is generated once per level instead of once per removal order."""
+    Without holes, blocks go one unpinned leaf at a time, level by level with duplicates merged,
+    so each subset is generated once per level instead of once per removal order. With holes
+    any `excess` unpinned blocks may go, so the subsets are plain combinations."""
+    if holes:
+        free = sorted(b for b in state if b not in pinned)
+        return [state.difference(gone) for gone in combinations(free, excess)]
     children = universe.children
     level = {state}
     for _ in range(excess):
@@ -55,18 +65,23 @@ def step(
 ) -> Frontier:
     """The frontier after one more start. `pinned` is that start's pinned set, which must
     contain the request's blocks and fit in the capacity."""
-    uni, k, cost = instance.universe, instance.capacity, instance.cost
+    uni, k, cost, holes = instance.universe, instance.capacity, instance.cost, instance.holes
     if len(pinned) > k:
         raise ValueError(f"pinned set of {len(pinned)} blocks exceeds the capacity {k}")
     miss_cost = [cost.cost(d) for d in range(1, len(request) + 1)]
     out: Frontier = {}
     for s, c in frontier.items():
-        h = 0
-        while h < len(request) and request[h] in s:
-            h += 1
-        paid = c + sum(miss_cost[h:])
-        u = s.union(request[h:]) if h < len(request) else s
-        succ = (u,) if len(u) <= k else _shrink(u, len(u) - k, pinned, uni)
+        if holes:
+            missing = [i for i, b in enumerate(request) if b not in s]
+            paid = c + sum(miss_cost[i] for i in missing)
+            u = s.union(request[i] for i in missing) if missing else s
+        else:
+            h = 0
+            while h < len(request) and request[h] in s:
+                h += 1
+            paid = c + sum(miss_cost[h:])
+            u = s.union(request[h:]) if h < len(request) else s
+        succ = (u,) if len(u) <= k else _shrink(u, len(u) - k, pinned, uni, holes)
         for t in succ:
             if paid < out.get(t, paid + 1):
                 out[t] = paid

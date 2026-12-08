@@ -14,7 +14,8 @@ def opt_cost(seq: Sequence[TimedRequest], instance: Instance, method: str = "dp"
 
     `method` is one of METHODS. Raises ValueError for an empty sequence, a request that is not
     a root-to-block path, or a sequence whose pinned set exceeds the capacity at some start
-    (OPT is defined only for sequences that fit; rule 9 overflow is a trace-replay matter)."""
+    (OPT is defined only for sequences that fit; rule 9 overflow is a trace-replay matter).
+    Every method supports `instance.holes` (stretch B)."""
     if instance.reuse != "immediate":
         raise NotImplementedError("delayed reuse (version 2) has no solver yet")
     if not seq:
