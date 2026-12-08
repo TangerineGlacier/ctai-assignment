@@ -3,6 +3,10 @@ rules 1, 2, 4 and 8; §3.3).
 
 The cache owns the rules, so a policy can never break them: it only ranks the leaves this
 class hands out. An evictable leaf is resident, has pin count 0 and has no resident child.
+
+With `holes=True` (stretch B, plan §2.7) rule 2 is dropped: a block may be admitted without its
+parent, and every resident block with pin count 0 is evictable. The "leaf" names are kept, and
+then mean "evictable block".
 """
 
 from __future__ import annotations
@@ -17,9 +21,10 @@ class CacheError(RuntimeError):
 
 
 class PrefixCache:
-    def __init__(self, universe: Universe, capacity: int) -> None:
+    def __init__(self, universe: Universe, capacity: int, holes: bool = False) -> None:
         self.universe = universe
         self.capacity = capacity
+        self.holes = holes
         self._resident: set[BlockId] = set()
         self._pins: dict[BlockId, int] = {}
         self._resident_children: dict[BlockId, int] = {}
@@ -73,18 +78,22 @@ class PrefixCache:
         if (
             block in self._resident
             and self._pins.get(block, 0) == 0
-            and self._resident_children[block] == 0
+            and (self.holes or self._resident_children[block] == 0)
         ):
             self._leaves.add(block)
         else:
             self._leaves.discard(block)
 
     def admit(self, block: BlockId) -> None:
-        """Make a block resident. Its parent must already be resident (rule 2)."""
+        """Make a block resident. Its parent must already be resident (rule 2), unless holes."""
         if block in self._resident:
             raise CacheError(f"block {block} is already resident")
         if self.free <= 0:
             raise CacheError(f"cache is full ({self.capacity} blocks)")
+        if self.holes:
+            self._resident.add(block)
+            self._refresh(block)
+            return
         parent = self.universe.parent[block]
         if parent is not None and parent not in self._resident:
             raise CacheError(f"cannot admit block {block} before its parent {parent}")
@@ -96,7 +105,7 @@ class PrefixCache:
         self._refresh(block)
 
     def evict(self, block: BlockId) -> None:
-        """Remove an evictable leaf (rule 8)."""
+        """Remove an evictable leaf (rule 8), or with holes any unpinned resident block."""
         if block not in self._leaves:
             if block not in self._resident:
                 raise CacheError(f"block {block} is not resident")
@@ -105,6 +114,8 @@ class PrefixCache:
             raise CacheError(f"block {block} has a resident child, so it is not a leaf")
         self._resident.remove(block)
         self._leaves.remove(block)
+        if self.holes:
+            return
         del self._resident_children[block]
         parent = self.universe.parent[block]
         if parent is not None:
@@ -134,13 +145,20 @@ class PrefixCache:
         res = self._resident
         if len(res) > self.capacity:
             raise CacheError(f"{len(res)} blocks resident, capacity {self.capacity}")
+        for b in self._pins:
+            if b not in res:
+                raise CacheError(f"block {b} is pinned but not resident")
+        if self.holes:
+            want = {b for b in res if self._pins.get(b, 0) == 0}
+            if want != self._leaves:
+                raise CacheError(
+                    f"evictable set is {sorted(self._leaves)}, should be {sorted(want)}"
+                )
+            return
         for b in res:
             p = self.universe.parent[b]
             if p is not None and p not in res:
                 raise CacheError(f"block {b} is resident but its parent {p} is not")
-        for b in self._pins:
-            if b not in res:
-                raise CacheError(f"block {b} is pinned but not resident")
         kids = {b: sum(1 for c in self.universe.children[b] if c in res) for b in res}
         if kids != self._resident_children:
             raise CacheError("resident-child counts are out of date")

@@ -108,11 +108,6 @@ def test_holes_on_demand_eviction_loses_nothing(overlap: bool) -> None:
         assert brute_opt(seq, inst, lazy=False) == brute_opt(seq, inst), (inst, seq)
 
 
-def test_simulator_refuses_holes_for_now() -> None:
-    inst = Instance(Universe.chains(2, 2), 3, CostModel(), holes=True)
-    with pytest.raises(NotImplementedError, match="holes"):
-        simulate(RefLRU(), sequential([(0,)]), inst)
-
 
 def test_the_overlap_batch_really_overlaps() -> None:
     cases = _batch(2, 200, overlap=True)
