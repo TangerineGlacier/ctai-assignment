@@ -135,3 +135,27 @@ def test_parallel_and_serial_runs_write_the_same_rows(tmp_path: Path) -> None:
     parallel = adversarial.run_grid(_run(workers=2), "E2", tmp_path / "b.jsonl")
     strip = [{k: v for k, v in r.items() if k != "seconds"} for r in serial]
     assert strip == [{k: v for k, v in r.items() if k != "seconds"} for r in parallel]
+
+
+def test_a_stopped_run_resumes_without_redoing_finished_cells(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "e2.jsonl"
+    full = adversarial.run_grid(_run(), "E2", out)
+    partial = tmp_path / "e2.jsonl.partial"
+    # Pretend the run stopped after three rows, the last one cut off mid-line.
+    lines = out.read_text().splitlines()
+    partial.write_text("\n".join(lines[:3]) + "\n" + lines[3][:40])
+    calls = []
+    real = adversarial.run_cell
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(adversarial, "run_cell", counted)
+    again = adversarial.run_grid(_run(), "E2", out)
+    assert len(calls) == len(full) - 3
+    strip = [{k: v for k, v in r.items() if k != "seconds"} for r in full]
+    assert [{k: v for k, v in r.items() if k != "seconds"} for r in again] == strip
+    assert not partial.exists()

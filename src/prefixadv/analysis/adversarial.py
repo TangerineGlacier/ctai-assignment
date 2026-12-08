@@ -215,35 +215,68 @@ def git_commit() -> str:
     return head + ("+dirty" if dirty else "")
 
 
+def _row_key(row: dict) -> tuple:
+    """The cell a results row came from."""
+    return (row["sessions"], row["depth"], row["shared"], row["capacity"], row["length"],
+            row["cost"], tuple(row["durations"]), row["policy"], row["method"],
+            row["evaluations"], row["seed"])  # fmt: skip
+
+
+def _cell_key(c: Cell) -> tuple:
+    return (c.sessions, c.depth, c.shared, c.capacity, c.length, c.cost, c.durations,
+            c.policy, c.method, c.budget, c.seed)  # fmt: skip
+
+
 def run_grid(run: dict[str, Any], experiment: str, results: Path) -> list[dict]:
-    """Run every cell, in parallel, and write the rows to `results` in cell order. Rows are
-    also appended to `<results>.partial` as they finish, so a long run that stops part-way
-    keeps what it has done."""
+    """Run every cell, in parallel, and write the rows to `results` in cell order.
+
+    Rows are also appended to `<results>.partial` as they finish. If a run stops part-way,
+    the next run resumes: cells that already have a row in the partial file are not run
+    again (each row keeps the commit it was made at). Set `resume: false` in `run` to start
+    over."""
     todo = cells(run)
     commit = git_commit()
     workers = run.get("workers", 0) or os.cpu_count() or 1
     results.parent.mkdir(parents=True, exist_ok=True)
     partial = results.with_name(results.name + ".partial")
     rows: dict[int, dict] = {}
+    if run.get("resume", True) and partial.exists():
+        index = {_cell_key(c): i for i, c in enumerate(todo)}
+        for line in partial.read_text().splitlines():
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue  # a line cut off when the run stopped
+            i = index.get(_row_key(row))
+            if i is not None and row.get("experiment") == experiment:
+                rows[i] = row
+        if rows:
+            print(f"resuming: {len(rows)} of {len(todo)} cells already done", file=sys.stderr)
+    pending = [i for i in range(len(todo)) if i not in rows]
     skipped = 0
     t0 = time.perf_counter()
     with partial.open("w") as log:
+        for i in sorted(rows):
+            log.write(json.dumps(rows[i]) + "\n")  # rewrite cleanly, without a cut-off line
+        log.flush()
         if workers == 1:
-            done = ((i, run_cell(c, run, experiment, commit)) for i, c in enumerate(todo))
+            done = ((i, run_cell(todo[i], run, experiment, commit)) for i in pending)
             for count, (i, row) in enumerate(done, start=1):
                 skipped += _keep(rows, i, row, log)
-                _progress(count, len(todo), t0)
+                _progress(count, len(pending), t0)
         else:
             with ProcessPoolExecutor(max_workers=workers) as pool:
                 # Longest cells first (large universes, long sequences), so the run does not
                 # end with a few slow cells on otherwise idle cores. Rows keep cell order.
-                order = sorted(range(len(todo)), key=lambda i: -_weight(todo[i]))
+                order = sorted(pending, key=lambda i: -_weight(todo[i]))
                 futures = {
                     pool.submit(run_cell, todo[i], run, experiment, commit): i for i in order
                 }
                 for count, fut in enumerate(as_completed(futures), start=1):
                     skipped += _keep(rows, futures[fut], fut.result(), log)
-                    _progress(count, len(todo), t0)
+                    _progress(count, len(pending), t0)
     ordered = [rows[i] for i in sorted(rows)]
     results.write_text("".join(json.dumps(r) + "\n" for r in ordered))
     partial.unlink()
