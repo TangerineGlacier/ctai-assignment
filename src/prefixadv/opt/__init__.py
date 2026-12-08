@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from prefixadv.model import Instance, TimedRequest
 
-METHODS = ("dp", "ilp", "brute")
+METHODS = ("dp", "ilp", "sat", "brute")
 
 
 def opt_cost(seq: Sequence[TimedRequest], instance: Instance, method: str = "dp") -> int:
@@ -27,6 +27,8 @@ def opt_cost(seq: Sequence[TimedRequest], instance: Instance, method: str = "dp"
         from prefixadv.opt.dp import opt_cost as solve
     elif method == "ilp":
         from prefixadv.opt.ilp import opt_cost as solve
+    elif method == "sat":
+        from prefixadv.opt.sat import opt_cost as solve
     elif method == "brute":
         from prefixadv.opt.brute import brute_opt as solve
     else:

@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 
 from prefixadv.model import CostModel, Instance, Universe
-from prefixadv.opt import dp, ilp
+from prefixadv.opt import dp, ilp, sat
 from prefixadv.timing import fits, pinned_sets, sequential, start_order, with_durations
 
 TARGET = 1_000  # ratio evaluations per second (plan §11); OPT must leave room for the simulator
@@ -72,7 +72,7 @@ def main() -> None:
     ap.add_argument("--durations", default="1;1,2,4", help="duration sets, ';'-separated")
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--budget", type=float, default=20.0, help="seconds per solve before skipping")
-    ap.add_argument("--solvers", default="dp,ilp", help="any of dp, ilp")
+    ap.add_argument("--solvers", default="dp,ilp", help="any of dp, ilp, sat")
     ap.add_argument("--holes", action="store_true", help="stretch B: any unpinned block may go")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", type=Path)
@@ -106,8 +106,10 @@ def main() -> None:
                                 if solver == "dp":
                                     c, peak = dp_run(seq, inst)
                                     peaks.append(peak)
-                                else:
+                                elif solver == "ilp":
                                     c = ilp.opt_cost(seq, inst, time_limit=args.budget)
+                                else:
+                                    c = sat.opt_cost(seq, inst)
                                 times.append(time.perf_counter() - t0)
                                 cs.append(c)
                                 if times[-1] > args.budget:

@@ -8,7 +8,7 @@ import pytest
 from reference import RefLRU, SmallestLeaf, random_case
 
 from prefixadv.model import CostModel, Instance, TimedRequest, Universe
-from prefixadv.opt import dp, ilp, opt_cost
+from prefixadv.opt import dp, ilp, opt_cost, sat
 from prefixadv.opt.brute import brute_opt
 from prefixadv.policies.base import available, make_policy
 from prefixadv.simulator import simulate
@@ -35,12 +35,19 @@ def test_ilp_equals_dp(overlap: bool) -> None:
 
 @pytest.mark.slow
 @pytest.mark.parametrize("overlap", [False, True])
-def test_three_solvers_agree(overlap: bool) -> None:
-    """Plan §5.3 and M2: DP, ILP and brute force on 300 random instances each way."""
+def test_all_solvers_agree(overlap: bool) -> None:
+    """Plan §5.3 and M2: DP, ILP, SAT and brute force on 300 random instances each way."""
     for inst, seq in _batch(80 + overlap, 300, overlap):
         want = brute_opt(seq, inst)
         assert dp.opt_cost(seq, inst) == want, (inst, seq)
         assert ilp.opt_cost(seq, inst) == want, (inst, seq)
+        assert sat.opt_cost(seq, inst) == want, (inst, seq)
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_sat_equals_dp(overlap: bool) -> None:
+    for inst, seq in _batch(90 + overlap, 50, overlap):
+        assert sat.opt_cost(seq, inst) == dp.opt_cost(seq, inst), (inst, seq)
 
 
 # --- stretch B: holes (plan §2.7, §5.7) ------------------------------------------------------
@@ -63,7 +70,7 @@ def test_holes_keep_a_deep_block_whose_parent_was_evicted() -> None:
     inst = Instance(Universe.chains(2, 2), 2, CostModel(0, 1))
     seq = sequential([(0, 1), (2,), (0, 1)])
     holed = dataclasses.replace(inst, holes=True)
-    for method in ("dp", "ilp", "brute"):
+    for method in ("dp", "ilp", "sat", "brute"):
         assert opt_cost(seq, inst, method=method) == 6, method
         assert opt_cost(seq, holed, method=method) == 5, method
 
@@ -74,6 +81,7 @@ def test_holes_solvers_agree(overlap: bool) -> None:
         want = brute_opt(seq, inst)
         assert dp.opt_cost(seq, inst) == want, (inst, seq)
         assert ilp.opt_cost(seq, inst) == want, (inst, seq)
+        assert sat.opt_cost(seq, inst) == want, (inst, seq)
 
 
 @pytest.mark.slow
@@ -84,6 +92,7 @@ def test_holes_all_solvers_agree(overlap: bool) -> None:
         want = brute_opt(seq, inst)
         assert dp.opt_cost(seq, inst) == want, (inst, seq)
         assert ilp.opt_cost(seq, inst) == want, (inst, seq)
+        assert sat.opt_cost(seq, inst) == want, (inst, seq)
 
 
 @pytest.mark.parametrize("overlap", [False, True])
@@ -178,7 +187,7 @@ def test_classic_paging_is_beladys_count() -> None:
     assert opt_cost(seq, inst) == 7
 
 
-@pytest.mark.parametrize("method", ["dp", "ilp", "brute"])
+@pytest.mark.parametrize("method", ["dp", "ilp", "sat", "brute"])
 def test_overflowing_sequence_is_refused(method: str) -> None:
     inst = Instance(Universe.chains(2, 2), 3, CostModel())
     seq = [TimedRequest((0, 1), 0, 5), TimedRequest((2, 3), 1, 2)]  # pins 4 > 3
