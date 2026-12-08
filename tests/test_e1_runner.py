@@ -26,7 +26,7 @@ from prefixadv.policies.base import register
 register("t_runner_lru")(RefLRU)
 register("t_runner_fifo")(RefFIFO)
 
-KEYS = {"experiment", "trace", "policy", "capacity", "compute_saving", "hit_ratio", "source",
+KEYS = {"experiment", "trace", "policy", "capacity", "compute_saving", "hit_ratio", "reuse", "source",
         "cost_model", "multiple"}
 READ_TRACE = {"tick_seconds": 0.001, "intern": True, "ticks_per_token": 30, "base": 1}
 # lines 4 and 5 use blocks the first three never touch
@@ -334,6 +334,9 @@ BAD_RUNS = [
     (_set("policies", ["t_runner_lru", "nope"]), "run: unknown policy 'nope'"),
     (_set("policies", []), "no policies registered"),
     (_set("seed", "x"), "run: 'seed' must be an integer"),
+    (_set("reuse", "later"), "run: 'reuse' must be one of"),
+    (lambda run: run.update(reuse="delayed", prefixsim={"bin": "b", "algos": ["lru"]}),
+     "PrefixSim has no delayed reuse"),
     (_set("prefixsim", {"bin": "bin"}), "run.prefixsim: missing key 'algos'"),
     (_set("prefixsim", {"bin": "bin", "algos": ["lru"], "x": 1}),
      "run.prefixsim: unknown key 'x'"),
@@ -440,3 +443,12 @@ def test_main_reports_a_failing_prefixsim(
     assert code == 1
     assert err.startswith("error:")
     assert not (tmp_path / "out" / "e1.jsonl").exists()
+
+
+def test_run_config_passes_reuse(tmp_path: Path) -> None:
+    run = run_mapping(tiny(tmp_path))
+    run.pop("prefixsim", None)
+    run["reuse"] = "delayed"
+    cfg = config(tmp_path, run)
+    e1.run_config(cfg)
+    assert {r["reuse"] for r in read_rows(cfg.results)} == {"delayed"}

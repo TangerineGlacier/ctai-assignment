@@ -19,7 +19,7 @@ sys.modules["e1_slices"] = e1s
 _spec.loader.exec_module(e1s)
 parity = sys.modules["prefixsim_parity"]  # imported by the script
 
-KEYS = {"experiment", "trace", "policy", "capacity", "compute_saving", "hit_ratio",
+KEYS = {"experiment", "trace", "policy", "capacity", "compute_saving", "hit_ratio", "reuse",
         "source", "cost_model"}  # fmt: skip
 
 

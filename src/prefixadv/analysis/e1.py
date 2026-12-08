@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from prefixadv import prefixsim, trace_io
 from prefixadv.analysis.concurrency import suggest_capacity
-from prefixadv.model import CostModel, Instance, TimedRequest, Universe
+from prefixadv.model import REUSE_MODES, CostModel, Instance, TimedRequest, Universe
 from prefixadv.policies.base import available, make_policy
 from prefixadv.simulator import simulate
 
@@ -45,13 +45,16 @@ def run_e1(
     capacities: Iterable[int],
     cost: CostModel | None = None,
     seed: int = 0,
+    reuse: str = "immediate",
 ) -> list[dict[str, Any]]:
-    """One row per capacity, in the order given. A fresh policy is made for every run."""
+    """One row per capacity, in the order given. A fresh policy is made for every run.
+    `reuse` is "immediate" (version 1) or "delayed" (version 2, docs/delayed_reuse.md)."""
     cost = cost or CostModel()
     baseline = no_cache_cost(seq, cost)
     rows = []
     for capacity in capacities:
-        res = simulate(make_policy(policy), seq, Instance(universe, capacity, cost), seed=seed)
+        inst = Instance(universe, capacity, cost, reuse)
+        res = simulate(make_policy(policy), seq, inst, seed=seed)
         accesses = res.block_hits + res.block_misses
         rows.append(
             {
@@ -61,6 +64,7 @@ def run_e1(
                 "capacity": int(capacity),
                 "compute_saving": 1.0 - res.cost / baseline,
                 "hit_ratio": res.block_hits / accesses,
+                "reuse": reuse,
             }
         )
     return rows
@@ -123,7 +127,7 @@ def _check_run(run: Mapping[str, Any]) -> list[str]:
     if not run:
         raise ConfigError("E1 needs a 'run' mapping in its config")
     _keys(run, {"slices", "multiples"},
-          {"read_trace", "read_lcp", "policies", "seed", "prefixsim"}, "run")  # fmt: skip
+          {"read_trace", "read_lcp", "policies", "seed", "prefixsim", "reuse"}, "run")  # fmt: skip
     slices = run["slices"]
     if not isinstance(slices, list) or not slices:
         raise ConfigError("run: 'slices' must be a non-empty list")
@@ -156,6 +160,10 @@ def _check_run(run: Mapping[str, Any]) -> list[str]:
             raise ConfigError(f"run: unknown policy {p!r}; registered: {known}")
     if not policies:
         raise ConfigError("no policies registered: register some or list them in run.policies")
+    if run.get("reuse", "immediate") not in REUSE_MODES:
+        raise ConfigError(f"run: 'reuse' must be one of {REUSE_MODES}")
+    if run.get("reuse", "immediate") != "immediate" and "prefixsim" in run:
+        raise ConfigError("run: PrefixSim has no delayed reuse; drop 'prefixsim' or 'reuse'")
     if not _is_int(run.get("seed", 0)):
         raise ConfigError("run: 'seed' must be an integer")
     if "prefixsim" in run:
@@ -175,6 +183,7 @@ def run_config(config: Config) -> None:
     policies = _check_run(run)
     multiples = run["multiples"]
     seed = run.get("seed", 0)
+    reuse = run.get("reuse", "immediate")
     ps = run.get("prefixsim")
     if ps is not None and not prefixsim.have_binaries(Path(ps["bin"])):
         print(f"PrefixSim binaries not found in {ps['bin']}: skipping the PrefixSim series",
@@ -188,7 +197,8 @@ def run_config(config: Config) -> None:
         uni, seq = load_slice(path, sl["requests"], **kwargs)
         caps = capacities(suggest_capacity(seq), multiples)
         for policy in policies:
-            for row, m in zip(run_e1(policy, label, uni, seq, caps, seed=seed), multiples):
+            for row, m in zip(run_e1(policy, label, uni, seq, caps, seed=seed, reuse=reuse),
+                              multiples):  # fmt: skip
                 rows.append({**row, "source": "ours", "cost_model": "uniform", "multiple": m})
         if ps is not None:
             results = prefixsim.run(Path(ps["bin"]), seq, caps, ps["algos"], "uniform")
@@ -199,6 +209,7 @@ def run_config(config: Config) -> None:
                 )
             for i, res in enumerate(results):
                 m = multiples[i // len(ps["algos"])]
-                rows.append({**prefixsim_row(label, res), "multiple": m})
+                # PrefixSim reuses blocks at once in completion order (docs/delayed_reuse.md)
+                rows.append({**prefixsim_row(label, res), "multiple": m, "reuse": "immediate"})
     config.results.parent.mkdir(parents=True, exist_ok=True)
     config.results.write_text("".join(json.dumps(r) + "\n" for r in rows))
