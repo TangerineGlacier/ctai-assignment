@@ -160,6 +160,7 @@ def main() -> None:
     ap.add_argument("--budget", type=float, default=60.0)
     ap.add_argument("--dp-max", type=int, default=48, help="largest universe for dp and sat")
     ap.add_argument("--holes", action="store_true")
+    ap.add_argument("--reuse", default="immediate", choices=["immediate", "delayed"])
     ap.add_argument("--cost", default="uniform", help="uniform or linear:A,B")
     ap.add_argument("--trace", type=Path, help="real trace (trace mode)")
     ap.add_argument("--requests", default="500,2000", help="trace mode: slice lengths")
@@ -187,7 +188,8 @@ def main() -> None:
             uni, seq = load_slice(args.trace, n, **kw)
             peak = suggest_capacity(seq)
             for mult in map(float, args.multiples.split(",")):
-                inst = Instance(uni, max(peak, round(mult * peak)), cost, holes=args.holes)
+                inst = Instance(uni, max(peak, round(mult * peak)), cost, args.reuse,
+                                holes=args.holes)  # fmt: skip
                 lru = simulate(make_policy("lru"), seq, inst).cost
                 run_cell(f"{args.trace.stem}[:{n}] {mult:g}x", [seq], inst, solvers, args,
                          blown, out, policy_cost=[lru])  # fmt: skip
@@ -199,7 +201,7 @@ def main() -> None:
             k = (d + len(uni) - 1) // 2
             rng = random.Random(args.seed)
             seqs = [make_seq(uni, k, n, durs, rng) for _ in range(args.reps)]
-            run_cell(cell, seqs, Instance(uni, k, cost, holes=args.holes), solvers, args,
+            run_cell(cell, seqs, Instance(uni, k, cost, args.reuse, holes=args.holes), solvers, args,
                      blown, out)  # fmt: skip
     if out:
         out.close()
