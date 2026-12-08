@@ -70,3 +70,16 @@ def test_sequence_must_fit_the_universe(
 
 def test_chains_spec_with_shared_prefix() -> None:
     assert len(cli.parse_chains("3x4+2")) == 14
+
+
+def test_holes_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    costs = {}
+    for flag in ([], ["--holes"]):
+        code, out, _ = run(
+            capsys, "ratio", "--policy", "lru", "--chains", "3x4",
+            "--capacity", "6", "--seq-file", str(EXAMPLE), *flag,
+        )
+        assert code == 0
+        lines = dict(line.split(":", 1) for line in out.strip().splitlines())
+        costs[bool(flag)] = int(lines["OPT cost"])
+    assert costs[True] <= costs[False]
