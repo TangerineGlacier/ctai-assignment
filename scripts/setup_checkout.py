@@ -2,7 +2,7 @@
 
     python3 scripts/setup_checkout.py [--data-dir PATH] [--prefixsim-dir PATH] [--check | --dry-run]
 
-Creates .venv with .[dev], fetches and verifies the six traces in data/, and clones and builds
+Creates .venv with `uv sync` (project and dev group), fetches and verifies the six traces in data/, and clones and builds
 PrefixSim at the pinned commit in external/PrefixSim. --data-dir and --prefixsim-dir link an
 existing data/ and PrefixSim checkout instead of downloading them. Nothing is ever deleted.
 Standard library only: it runs with the system python3 before any venv exists.
@@ -71,7 +71,7 @@ def plan(root: Path, data_dir: Path | None, prefixsim_dir: Path | None) -> list[
     steps = []
     if not (root / ".venv").exists():
         steps.append(["uv", "venv", "--python", "3.11", ".venv"])
-    steps.append(["uv", "pip", "install", "--python", VENV_PYTHON, "-e", ".[dev]"])
+    steps.append(["uv", "sync"])
 
     if data_dir is not None:
         if not all((data_dir / sub).is_dir() for sub in ("bailian", "madsys")):
