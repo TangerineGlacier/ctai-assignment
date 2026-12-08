@@ -21,7 +21,7 @@ run:
   read_trace: {ticks_per_token: 30, base: 1}
   seed: 0
 figures:
-  - kind: saving_vs_multiple
+  - kind: saving_grid
     output: experiments/figures/e1_mooncake_saving.pdf
-  - kind: saving_vs_capacity_per_trace
-    output: experiments/figures/e1_mooncake_saving_per_trace.pdf
+  - kind: saving_vs_lru_grid
+    output: experiments/figures/e1_mooncake_saving_vs_lru.pdf

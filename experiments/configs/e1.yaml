@@ -21,7 +21,7 @@ run:
     bin: external/PrefixSim/_build/bin
     algos: [lru, fifo, lfu, random, belady]
 figures:
-  - kind: saving_vs_multiple
+  - kind: saving_grid
     output: experiments/figures/e1_saving.pdf
-  - kind: saving_vs_capacity_per_trace
-    output: experiments/figures/e1_saving_per_trace.pdf
+  - kind: saving_vs_lru_grid
+    output: experiments/figures/e1_saving_vs_lru.pdf
