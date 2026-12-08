@@ -87,6 +87,37 @@ once. No policy can beat it.
   as on freeinference and chutes.
 - At 8×, LRU reaches 70% of the infinite-cache saving on conversation and 89% on toolagent.
 
+### Version 2: delayed reuse (`e1_delayed.yaml`, `e1_mooncake_delayed.yaml`)
+
+The same slices and cache sizes, with a block reusable only once the request that computed it has
+ended (rules in `docs/delayed_reuse.md`). Figures: `experiments/figures/e1_delayed_saving.pdf`,
+`e1_delayed_saving_vs_lru.pdf` and the `e1_mooncake_delayed_` pair.
+
+LRU's compute saving, version 1 → version 2:
+
+| trace | 0.5× | 1× | 8× | accesses to a block still being computed |
+|---|---|---|---|---|
+| thinking | 0.301 → 0.237 | 0.446 → 0.376 | 0.484 → 0.439 | 5.2% |
+| traceB | 0.351 → 0.304 | 0.414 → 0.375 | 0.526 → 0.503 | 2.4% |
+| coder | 0.214 → 0.182 | 0.373 → 0.356 | 0.531 → 0.522 | 1.5% |
+| traceA | 0.171 → 0.166 | 0.199 → 0.197 | 0.439 → 0.438 | 0.2% |
+| chutes | 0.668 → 0.661 | 0.787 → 0.781 | 0.820 → 0.815 | |
+| freeinference | 0.858 → 0.857 | 0.944 → 0.944 | 0.951 → 0.951 | |
+| Mooncake (3 traces) | losses of 0.003–0.010 | 0.002–0.008 | 0.001–0.003 | |
+
+The last column is the share of block accesses whose block was first computed by a request
+still in flight, under our duration model (1 ms + 30 ms per output token).
+
+- **Delayed reuse costs up to 0.07 of saving, and only where requests are long and share
+  prefixes while running.** The thinking trace (median request 50 s, up to 454 in flight) loses
+  most; traceA, Madsys and Mooncake lose under 0.01.
+- **The loss does not go away with a bigger cache** (thinking still loses 0.045 at 8×): it comes
+  from overlap in time, not from eviction.
+- **It hits every policy about equally** (mean loss 0.018 for all six on Bailian/Madsys), so the
+  policy ranking is unchanged. LFU's lead on traceB at 1× grows from +0.04 to +0.05 over LRU.
+- The duration model drives this. With measured prefill times, prompt blocks would become ready
+  earlier (SGLang publishes them after prefill), so these losses are an upper bound for SGLang.
+
 ### How close LRU is to the exact optimum on real traffic
 
 With the gap ILP and LP bounds (`docs/opt_solvers.md`, branch `vyoman/opt-solvers`), OPT is now
@@ -335,6 +366,8 @@ python scripts/e1_compare_plots.py           # the three charts and the tables a
 python -m prefixadv.experiments experiments/configs/e1.yaml --run   # E1 rows and figures
 scripts/fetch_mooncake.sh                    # the four Mooncake traces into data/mooncake/
 python -m prefixadv.experiments experiments/configs/e1_mooncake.yaml --run
+python -m prefixadv.experiments experiments/configs/e1_delayed.yaml --run          # version 2
+python -m prefixadv.experiments experiments/configs/e1_mooncake_delayed.yaml --run
 python -m prefixadv.experiments experiments/configs/e1.yaml          # figures only, seconds
 ```
 
