@@ -184,3 +184,41 @@ def test_saving_vs_multiple_filters_rows() -> None:
 def test_saving_vs_multiple_needs_the_multiple_field() -> None:
     with pytest.raises(ValueError, match="'multiple'"):
         plots.saving_vs_multiple(E1_ROWS)
+
+
+def _grid_rows() -> list[dict[str, object]]:
+    rows = []
+    for trace in ("a[:100]", "b[:200]"):
+        for m in (0.5, 1, 2):
+            for policy, extra in (("lru", 0.0), ("lfu", 0.05), ("fifo", -0.02)):
+                rows.append({"experiment": "E1", "trace": trace, "policy": policy,
+                             "multiple": m, "capacity": 10, "compute_saving": 0.2 * m + extra,
+                             "hit_ratio": 0.0})
+    return rows
+
+
+def _panel_lines(ax) -> dict[str, tuple[list[float], list[float]]]:
+    return {ln.get_label(): ([float(x) for x in ln.get_xdata()],
+                             [float(y) for y in ln.get_ydata()])
+            for ln in ax.get_lines() if not ln.get_label().startswith("lru (")}
+
+
+def test_saving_grid_draws_one_panel_per_trace() -> None:
+    fig = plots.saving_grid(_grid_rows())
+    panels = [ax for ax in fig.axes if ax.get_visible()]
+    assert [ax.get_title() for ax in panels] == ["a (first 100)", "b (first 200)"]
+    got = _panel_lines(panels[0])
+    assert got.keys() == {"lru", "lfu", "fifo"}
+    assert got["lfu"] == ([0.5, 1, 2], pytest.approx([0.15, 0.25, 0.45]))
+    assert [t.get_text() for t in panels[0].get_xticklabels()] == ["0.5×", "1×", "2×"]
+    assert plots.PLOTS["saving_grid"] is plots.saving_grid
+
+
+def test_saving_vs_lru_grid_plots_percentage_points_against_lru() -> None:
+    fig = plots.saving_vs_lru_grid(_grid_rows())
+    got = _panel_lines([ax for ax in fig.axes if ax.get_visible()][1])
+    assert got.keys() == {"lfu", "fifo"}  # LRU is the zero line
+    assert got["lfu"][1] == pytest.approx([5, 5, 5])
+    assert got["fifo"][1] == pytest.approx([-2, -2, -2])
+    with pytest.raises(ValueError, match="LRU"):
+        plots.saving_vs_lru_grid([r for r in _grid_rows() if r["policy"] != "lru"])

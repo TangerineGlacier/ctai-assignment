@@ -196,10 +196,10 @@ def _concurrency_table():  # type: ignore[no-untyped-def]
 def test_shipped_e1_config_runs_every_slice() -> None:
     ct = _concurrency_table()
     cfg = experiments.load_config(REPO / "experiments" / "configs" / "e1.yaml")
-    assert [f.kind for f in cfg.figures] == ["saving_vs_multiple", "saving_vs_capacity_per_trace"]
+    assert [f.kind for f in cfg.figures] == ["saving_grid", "saving_vs_lru_grid"]
     assert [f.output for f in cfg.figures] == [
         Path("experiments/figures/e1_saving.pdf"),
-        Path("experiments/figures/e1_saving_per_trace.pdf"),
+        Path("experiments/figures/e1_saving_vs_lru.pdf"),
     ]
     run_ = cfg.run
     assert set(run_) == {"slices", "multiples", "read_trace", "read_lcp", "seed", "prefixsim"}
