@@ -18,7 +18,7 @@ sys.modules["setup_checkout"] = sc
 _spec.loader.exec_module(sc)
 
 VENV = ["uv", "venv", "--python", "3.11", ".venv"]
-INSTALL = ["uv", "pip", "install", "--python", ".venv/bin/python", "-e", ".[dev]"]
+INSTALL = ["uv", "sync"]
 FETCH = ["bash", "scripts/fetch_traces.sh"]
 CLONE = ["git", "clone", sc.PREFIXSIM_URL, "external/PrefixSim"]
 CHECKOUT = ["git", "-C", "external/PrefixSim", "checkout", "--detach", sc.PREFIXSIM_COMMIT]

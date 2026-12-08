@@ -6,10 +6,10 @@ build-backend = "setuptools.build_meta"
 name = "prefixadv"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["numpy", "scipy"]
+dependencies = ["numpy", "scipy", "matplotlib", "pyyaml"]
 
-[project.optional-dependencies]
-dev = ["pytest", "hypothesis", "ruff", "matplotlib", "pandas", "pyyaml"]
+[dependency-groups]
+dev = ["pytest", "hypothesis", "ruff", "pandas"]  # installed by plain `uv sync`
 
 [tool.setuptools.packages.find]
 where = ["src"]

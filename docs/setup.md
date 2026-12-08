@@ -23,7 +23,8 @@ make setup                     # or: python3 scripts/setup_checkout.py
 
 It runs, from the repo root, only the steps that are not already done:
 
-1. `uv venv --python 3.11 .venv` if there is no `.venv`, then `uv pip install -e ".[dev]"`.
+1. `uv venv --python 3.11 .venv` if there is no `.venv`, then `uv sync`, which installs the
+   project and the `dev` dependency group (pytest, hypothesis, ruff).
 2. `bash scripts/fetch_traces.sh`: downloads the six traces into `data/` that are missing and
    checks every sha256. About 600 MB on disk and to download: about 300 MB of Bailian JSONL
    (`data/bailian/`) and about 300 MB of Madsys `.lcp.zst` (`data/madsys/`).
@@ -33,6 +34,8 @@ It runs, from the repo root, only the steps that are not already done:
 4. Installs cmake and ninja into the venv and builds `prefixsim`, `traceConvLLM` and
    `tracePrint` in `external/PrefixSim/_build`, unless `prefixsim` and `traceConvLLM` are
    already in `_build/bin`.
+   The next `uv sync` removes cmake and ninja again; that is fine, they are only needed for
+   this build.
 
 To reuse traces or a PrefixSim checkout from another directory instead of downloading them,
 pass `--data-dir PATH` (a directory with `bailian/` and `madsys/`) and `--prefixsim-dir PATH`
