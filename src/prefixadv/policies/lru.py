@@ -31,6 +31,9 @@ class LRU(Policy):
         for b in request.blocks[:hit_len]:
             last[b] = t
 
+    def on_hit(self, t: int, block: BlockId, depth: int) -> None:
+        self._last[block] = t  # holes: a hit past the first miss counts as an access too
+
     def on_admit(self, t: int, block: BlockId, depth: int) -> None:
         self._last[block] = t
 

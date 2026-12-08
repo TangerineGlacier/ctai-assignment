@@ -28,6 +28,12 @@ class Policy(Protocol):
     def on_end(self, t: int, request: TimedRequest) -> None:
         """Optional hook; the default does nothing."""
 
+    def on_hit(self, t: int, block: BlockId, depth: int) -> None:
+        """Holes only (stretch B): a hit on a block past the request's first miss, which
+        on_start's hit_len does not cover. Called after on_start, before any eviction.
+        A policy must define it to run with holes; the simulator refuses one that does not."""
+        raise NotImplementedError(f"policy {self.name!r} does not support holes")
+
     def clone(self) -> Policy: ...  # needed by beam search and MCTS
 
 

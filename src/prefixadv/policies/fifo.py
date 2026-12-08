@@ -29,6 +29,9 @@ class FIFO(Policy):
     def on_start(self, t: int, request: TimedRequest, hit_len: int) -> None:
         pass  # hits do not refresh a FIFO block
 
+    def on_hit(self, t: int, block: BlockId, depth: int) -> None:
+        pass  # holes: hits do not refresh a FIFO block either
+
     def on_admit(self, t: int, block: BlockId, depth: int) -> None:
         self._admitted[block] = t
 

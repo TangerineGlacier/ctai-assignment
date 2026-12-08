@@ -33,6 +33,9 @@ class NoOpPolicy(Policy):
     def choose_victim(self, t: int, leaves: Collection[BlockId]) -> BlockId:
         raise NotImplementedError
 
+    def on_hit(self, t: int, block: BlockId, depth: int) -> None:
+        pass
+
     def on_evict(self, block: BlockId) -> None:
         pass
 
@@ -75,6 +78,9 @@ class RefLRU(NoOpPolicy):
             self.last[b] = t
 
     def on_admit(self, t: int, block: BlockId, depth: int) -> None:
+        self.last[block] = t
+
+    def on_hit(self, t: int, block: BlockId, depth: int) -> None:
         self.last[block] = t
 
     def choose_victim(self, t: int, leaves: Collection[BlockId]) -> BlockId:
