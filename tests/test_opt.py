@@ -8,7 +8,7 @@ import pytest
 from reference import RefLRU, SmallestLeaf, random_case
 
 from prefixadv.model import CostModel, Instance, TimedRequest, Universe
-from prefixadv.opt import dp, gap, ilp, opt_cost, sat
+from prefixadv.opt import AUTO_DP_MAX_BLOCKS, dp, gap, ilp, opt_bounds, opt_cost, pick_method, sat
 from prefixadv.opt.brute import brute_opt
 from prefixadv.policies.base import available, make_policy
 from prefixadv.simulator import simulate
@@ -182,7 +182,7 @@ def test_classic_paging_is_beladys_count() -> None:
     assert opt_cost(seq, inst) == 7
 
 
-@pytest.mark.parametrize("method", ["dp", "ilp", "gap", "sat", "brute"])
+@pytest.mark.parametrize("method", ["auto", "dp", "ilp", "gap", "sat", "brute"])
 def test_overflowing_sequence_is_refused(method: str) -> None:
     inst = Instance(Universe.chains(2, 2), 3, CostModel())
     seq = [TimedRequest((0, 1), 0, 5), TimedRequest((2, 3), 1, 2)]  # pins 4 > 3
@@ -220,3 +220,22 @@ def test_lp_bounds_sandwich_opt(overlap: bool, holes: bool) -> None:
         assert lower <= want <= upper, (inst, seq, lower, upper)
         if holes:  # an interval matrix: the LP is integral, so the bounds meet
             assert lower == upper == want, (inst, seq)
+
+
+def test_auto_picks_dp_small_and_gap_large() -> None:
+    small = Instance(Universe.chains(3, 4), 6, CostModel())
+    large = Instance(Universe.chains(6, 8), 27, CostModel())
+    assert len(small.universe) <= AUTO_DP_MAX_BLOCKS < len(large.universe)
+    assert pick_method(small) == "dp"
+    assert pick_method(large) == "gap"
+    for inst, seq in _batch(51, 40, overlap=True):
+        assert opt_cost(seq, inst, method="auto") == dp.opt_cost(seq, inst), (inst, seq)
+
+
+def test_opt_bounds_checks_inputs_and_brackets_opt() -> None:
+    inst = Instance(Universe.chains(3, 4), 6, CostModel())
+    with pytest.raises(ValueError):
+        opt_bounds([], inst)
+    for inst, seq in _batch(61, 60, overlap=True):
+        lower, upper = opt_bounds(seq, inst)
+        assert lower <= dp.opt_cost(seq, inst) <= upper, (inst, seq)
