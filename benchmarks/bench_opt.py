@@ -7,7 +7,8 @@
 For every cell (sessions m, depth D, shared prefix s, length n, duration set) it solves a few
 random sequences with each solver and reports the mean and worst time and the DP's largest
 frontier. K is the middle of the plan's range, D + s .. universe - 1. A solver that goes past
-`--budget` seconds on one sequence is skipped for every larger cell of the same shape.
+`--budget` seconds on one sequence (the ILP stops itself there) is reported as TIMEOUT and
+skipped for every larger cell of the same shape.
 
 Random sequences are a soft load: adversarial ones keep more states alive. Treat the frontier
 sizes here as a floor, and rerun on the adversary's output once it exists.
@@ -101,30 +102,39 @@ def main() -> None:
                             if shape in blown:
                                 continue
                             times, peaks, cs = [], [], []
+                            timed_out = False
                             for seq in seqs:
                                 t0 = time.perf_counter()
-                                if solver == "dp":
-                                    c, peak = dp_run(seq, inst)
-                                    peaks.append(peak)
-                                elif solver == "ilp":
-                                    c = ilp.opt_cost(seq, inst, time_limit=args.budget)
-                                else:
-                                    c = sat.opt_cost(seq, inst)
+                                try:
+                                    if solver == "dp":
+                                        c, peak = dp_run(seq, inst)
+                                        peaks.append(peak)
+                                    elif solver == "ilp":
+                                        c = ilp.opt_cost(seq, inst, time_limit=args.budget)
+                                    else:
+                                        c = sat.opt_cost(seq, inst)
+                                except RuntimeError as e:  # the ILP's time limit
+                                    if "time limit" not in str(e).lower():
+                                        raise
+                                    timed_out = True
                                 times.append(time.perf_counter() - t0)
-                                cs.append(c)
-                                if times[-1] > args.budget:
+                                if timed_out or times[-1] > args.budget:
                                     blown.add(shape)
+                                    timed_out = True
                                     break
+                                cs.append(c)
                             costs[solver] = cs
                             row = {
                                 "solver": solver, "sessions": m, "depth": d, "shared": s,
                                 "capacity": k, "length": n, "durations": durs,
                                 "mean_s": sum(times) / len(times), "max_s": max(times),
                                 "dp_peak_frontier": max(peaks) if peaks else None,
-                                "solved": len(times), "seed": args.seed, "holes": args.holes,
+                                "solved": len(cs), "timed_out": timed_out,
+                                "seed": args.seed, "holes": args.holes,
                             }
+                            mean = "TIMEOUT" if timed_out else f"{row['mean_s']:.4f}"
                             print(f"| {solver} | {m} | {d} | {s} | {k} | {n} | "
-                                  f"{','.join(map(str, durs))} | {row['mean_s']:.4f} | "
+                                  f"{','.join(map(str, durs))} | {mean} | "
                                   f"{row['max_s']:.4f} | {row['dp_peak_frontier'] or ''} |",
                                   flush=True)
                             if out:
