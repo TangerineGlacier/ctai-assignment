@@ -113,7 +113,7 @@ still in flight, under our duration model (1 ms + 30 ms per output token).
   most; traceA, Madsys and Mooncake lose under 0.01.
 - **The loss does not go away with a bigger cache** (thinking still loses 0.045 at 8×): it comes
   from overlap in time, not from eviction.
-- **It hits every policy about equally** (mean loss 0.018 for all six on Bailian/Madsys), so the
+- **It hits every policy about equally** (mean loss 0.018 to 0.020 across the six on Bailian/Madsys), so the
   policy ranking is unchanged. LFU's lead on traceB at 1× grows from +0.04 to +0.05 over LRU.
 - The duration model drives this. With measured prefill times, prompt blocks would become ready
   earlier (SGLang publishes them after prefill), so these losses are an upper bound for SGLang.
