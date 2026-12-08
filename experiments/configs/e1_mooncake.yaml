@@ -1,0 +1,27 @@
+# E1 on the Mooncake (Kimi, FAST '25) traces: compute saving against cache size per policy, on
+# every request of each trace (about 20 blocks per request, so whole traces run in minutes), at
+# multiples of the trace's peak pinned blocks. Same method as e1.yaml; fetch the traces with
+# scripts/fetch_mooncake.sh. mc_arxiv (arxiv-trace/mooncake_trace.jsonl) gives the same results
+# as mc_toolagent to three decimals: it looks like the same workload, retokenised.
+#
+# Differences from the Bailian traces in e1.yaml:
+# - one hash id is 512 tokens, not 16, so capacities are in 512-token blocks;
+# - timestamps are already whole milliseconds, so no tick_seconds: one tick is 1 ms;
+# - hash ids are prefix-chained already, so no interning (trace_io's parent check passes).
+# Durations use the same model as e1.yaml: 1 + 30 ms per output token.
+experiment: E1
+results: experiments/results/e1_mooncake.jsonl
+run:
+  slices:
+    - {name: mc_conversation, path: data/mooncake/conversation_trace.jsonl, requests: 12031}
+    - {name: mc_toolagent, path: data/mooncake/toolagent_trace.jsonl, requests: 23608}
+    - {name: mc_synthetic, path: data/mooncake/synthetic_trace.jsonl, requests: 3993}
+    - {name: mc_arxiv, path: data/mooncake/mooncake_trace.jsonl, requests: 23608}
+  multiples: [0.5, 1, 2, 4, 8]
+  read_trace: {ticks_per_token: 30, base: 1}
+  seed: 0
+figures:
+  - kind: saving_grid
+    output: experiments/figures/e1_mooncake_saving.pdf
+  - kind: saving_vs_lru_grid
+    output: experiments/figures/e1_mooncake_saving_vs_lru.pdf

@@ -179,15 +179,129 @@ def saving_vs_capacity_per_trace(rows: Iterable[Row], where: Where | None = None
 def saving_vs_multiple(rows: Iterable[Row], where: Where | None = None) -> Figure:
     """E1: compute saving against cache size as a multiple of each slice's peak pinned count,
     one line per policy, mean over traces (whose absolute sizes differ)."""
-    fig = _lines(aggregate(rows, "multiple", "compute_saving", ("policy",), fmean, where),
-                 "Compute saving against cache size", "cache size (multiple of peak pinned)",
-                 "compute saving", logx=True)
+    series = aggregate(rows, "multiple", "compute_saving", ("policy",), fmean, where)
+    fig = _lines(series, "Compute saving against cache size",
+                 "cache size (multiple of peak pinned)", "compute saving", logx=True)
     fig.axes[0].set_ylim(bottom=0)
+    _multiple_ticks(fig.axes[0], {x for pts in series.values() for x, _ in pts})
     return fig
+
+
+# --- E1 small multiples ---------------------------------------------------------------------
+
+# Fixed policy -> (colour, marker, line style). Colours are categorical slots 1-8 of a palette
+# checked for colour-blind separation; markers repeat identity so it never rests on colour
+# alone. cost_aware equals LRU under uniform cost, so it is dashed with hollow markers to stay
+# visible on top of it. Unknown series (PrefixSim rows) take the spare slots, then grey.
+POLICY_STYLE: dict[str, tuple[str, str, str]] = {
+    "lru": ("#257de0", "o", "-"),
+    "fifo": ("#f47230", "s", "-"),
+    "lfu": ("#00b894", "^", "-"),
+    "cost_aware": ("#f2a600", "D", "--"),
+    "random": ("#ee7fac", "v", "-"),
+    "random_leaf": ("#008a17", "P", "-"),
+}
+_SPARE = [("#6a4ce2", "X", ":"), ("#ec4647", "*", ":")]
+_TEXT, _TEXT2 = "#191919", "#666666"
+
+
+def _style(policy: str, spare: dict[str, tuple[str, str, str]]) -> tuple[str, str, str]:
+    if policy in POLICY_STYLE:
+        return POLICY_STYLE[policy]
+    if policy not in spare:
+        spare[policy] = _SPARE[len(spare)] if len(spare) < len(_SPARE) else ("#999999", ".", ":")
+    return spare[policy]
+
+
+def _multiple_ticks(ax: Axes, xs: Iterable[float]) -> None:
+    ticks = sorted(set(xs))
+    ax.set_xticks(ticks, [f"{x:g}×" for x in ticks])
+    ax.minorticks_off()
+
+
+def _trace_order(rows: Sequence[Row]) -> list[str]:
+    seen: dict[str, None] = {}
+    for r in rows:
+        seen.setdefault(r["trace"], None)
+    return list(seen)
+
+
+def _panel_title(trace: str) -> str:
+    """'traceA[:4000]' -> 'traceA (first 4,000)'."""
+    name, _, rest = trace.partition("[:")
+    return f"{name} (first {int(rest.rstrip(']')):,})" if rest.rstrip("]").isdigit() else trace
+
+
+def _grid(rows: Iterable[Row], where: Where | None, delta: bool) -> Figure:
+    picked = select(rows, where)
+    if not picked:
+        raise ValueError(f"no rows match {dict(where or {})}")
+    series = aggregate(picked, "multiple", "compute_saving", ("trace", "policy"), fmean)
+    traces = _trace_order(picked)
+    policies = [p for p in POLICY_STYLE if any(k[1] == p for k in series)]
+    policies += sorted({k[1] for k in series} - set(policies))
+    if delta and "lru" not in policies:
+        raise ValueError("the difference plot needs LRU rows as its baseline")
+    cols = min(3, len(traces))
+    nrows = math.ceil(len(traces) / cols)
+    fig = Figure(figsize=(3.4 * cols, 2.5 * nrows + 0.9), layout="constrained")
+    FigureCanvasAgg(fig)
+    axes = fig.subplots(nrows, cols, squeeze=False, sharex=True, sharey=delta)
+    spare: dict[str, tuple[str, str, str]] = {}
+    for i, trace in enumerate(traces):
+        ax = axes[i // cols][i % cols]
+        base = dict(series.get((trace, "lru"), []))
+        for policy in policies:
+            if delta and policy == "lru":
+                continue
+            pts = series.get((trace, policy))
+            if not pts:
+                continue
+            xs = [x for x, _ in pts]
+            ys = [100 * (y - base[x]) if delta else y for x, y in pts if not delta or x in base]
+            colour, marker, ls = _style(policy, spare)
+            hollow = ls == "--"
+            ax.plot(xs[: len(ys)], ys, color=colour, marker=marker, linestyle=ls, linewidth=1.5,
+                    markersize=5, markerfacecolor="white" if hollow else colour,
+                    label=policy)  # fmt: skip
+        if delta:
+            ax.axhline(0, color=_TEXT2, linewidth=1, zorder=0, label="lru (baseline)")
+        ax.set_xscale("log")
+        _multiple_ticks(ax, [x for pts in series.values() for x, _ in pts])
+        ax.set_title(_panel_title(trace), fontsize="medium", color=_TEXT)
+        ax.grid(True, alpha=0.25)
+        ax.tick_params(colors=_TEXT2, labelsize="small")
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+        if not delta:
+            ax.set_ylim(bottom=0)
+    for j in range(len(traces), nrows * cols):
+        axes[j // cols][j % cols].set_visible(False)
+    what = ("compute saving minus LRU's (percentage points)" if delta else "compute saving")
+    fig.supxlabel("cache size (multiple of the slice's peak pinned blocks)", color=_TEXT,
+                  fontsize="medium")  # fmt: skip
+    fig.supylabel(what, color=_TEXT, fontsize="medium")
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside upper center", ncol=min(len(labels), 7),
+               frameon=False, fontsize="small")  # fmt: skip
+    return fig
+
+
+def saving_grid(rows: Iterable[Row], where: Where | None = None) -> Figure:
+    """E1: one panel per trace, compute saving against cache size (as a multiple of the
+    slice's peak pinned blocks), one line per policy."""
+    return _grid(rows, where, delta=False)
+
+
+def saving_vs_lru_grid(rows: Iterable[Row], where: Where | None = None) -> Figure:
+    """E1: one panel per trace, each policy's compute saving minus LRU's, in percentage points.
+    The policies sit within a few points of each other, so this is where they differ."""
+    return _grid(rows, where, delta=True)
 
 
 PLOTS: dict[str, Callable[..., Figure]] = {
     f.__name__: f
     for f in (ratio_vs_length, ratio_vs_capacity, ratio_vs_evaluations, ratio_by_overlap,
-              saving_vs_capacity, saving_vs_capacity_per_trace, saving_vs_multiple)
+              saving_vs_capacity, saving_vs_capacity_per_trace, saving_vs_multiple,
+              saving_grid, saving_vs_lru_grid)
 }
