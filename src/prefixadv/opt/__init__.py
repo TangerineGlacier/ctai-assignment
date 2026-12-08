@@ -18,8 +18,8 @@ def pick_method(instance: Instance) -> str:
 
 
 def _check(seq: Sequence[TimedRequest], instance: Instance) -> None:
-    if instance.reuse != "immediate":
-        raise NotImplementedError("delayed reuse (version 2) has no solver yet")
+    if instance.reuse == "delayed" and instance.holes:
+        raise ValueError("delayed reuse is defined for prefix-closed caches only (rule 14)")
     if not seq:
         raise ValueError("cannot solve an empty sequence")
     for i, r in enumerate(seq):
@@ -37,6 +37,8 @@ def opt_cost(seq: Sequence[TimedRequest], instance: Instance, method: str = "dp"
     _check(seq, instance)
     if method == "auto":
         method = pick_method(instance)
+    if instance.reuse == "delayed" and method in ("ilp", "sat"):
+        raise NotImplementedError(f"{method!r} does not support delayed reuse; use dp or gap")
     if method == "dp":
         from prefixadv.opt.dp import opt_cost as solve
     elif method == "ilp":

@@ -198,8 +198,12 @@ def test_bad_inputs_are_refused() -> None:
         opt_cost(sequential([(1,)]), inst)
     with pytest.raises(ValueError, match="unknown OPT method"):
         opt_cost(sequential([(0,)]), inst, method="magic")
-    with pytest.raises(NotImplementedError):
-        opt_cost(sequential([(0,)]), Instance(inst.universe, 3, inst.cost, reuse="delayed"))
+    delayed = Instance(inst.universe, 3, inst.cost, reuse="delayed")
+    for method in ("ilp", "sat"):
+        with pytest.raises(NotImplementedError):
+            opt_cost(sequential([(0,)]), delayed, method=method)
+    with pytest.raises(ValueError, match="rule 14"):
+        opt_cost(sequential([(0,)]), dataclasses.replace(delayed, holes=True))
 
 
 @pytest.mark.parametrize("holes", [False, True])
