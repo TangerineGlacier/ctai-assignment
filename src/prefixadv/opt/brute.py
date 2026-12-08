@@ -48,14 +48,24 @@ def brute_opt(seq: Sequence[TimedRequest], instance: Instance, lazy: bool = True
 
     def shrink(state: frozenset[BlockId], pinned: frozenset[BlockId]) -> set[frozenset[BlockId]]:
         """Every state reachable by evicting one unpinned leaf at a time down to K blocks
-        (or, when not lazy, to any size at most K)."""
-        if len(state) <= k and lazy:
-            return {state}
-        out: set[frozenset[BlockId]] = {state} if len(state) <= k else set()
-        for b in state:
-            if b in pinned or any(c in state for c in uni.children[b]):
-                continue
-            out |= shrink(state - {b}, pinned)
+        (or, when not lazy, to any size at most K). A depth-first walk over single evictions
+        that skips states already seen, so it costs the number of states, not of orders."""
+        out: set[frozenset[BlockId]] = set()
+        seen = {state}
+        todo = [state]
+        while todo:
+            cur = todo.pop()
+            if len(cur) <= k:
+                out.add(cur)
+                if lazy:
+                    continue
+            for b in cur:
+                if b in pinned or any(c in cur for c in uni.children[b]):
+                    continue
+                nxt = cur - {b}
+                if nxt not in seen:
+                    seen.add(nxt)
+                    todo.append(nxt)
         return out
 
     @cache
