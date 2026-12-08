@@ -10,12 +10,12 @@ from reference import (
     RefLRU,
     SeededRandomLeaf,
     SmallestLeaf,
-    brute_opt,
     random_requests,
     reference_sequential_cost,
 )
 
 from prefixadv.model import CostModel, Instance, Universe
+from prefixadv.opt.brute import brute_opt
 from prefixadv.policies.cost_aware import CostAware
 from prefixadv.policies.fifo import FIFO
 from prefixadv.policies.lfu import LFU

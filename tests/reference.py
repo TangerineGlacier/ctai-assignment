@@ -1,4 +1,5 @@
-"""Test-only helpers: tiny policies, a naive one-at-a-time loop and a brute-force optimum.
+"""Test-only helpers: tiny policies, a naive one-at-a-time loop and random instances.
+The brute-force optimum lives in prefixadv.opt.brute.
 
 These are deliberately simple second implementations to check the real ones against.
 RefLRU and RefFIFO follow the plan's §4 rules so the golden examples can run before the
@@ -11,9 +12,9 @@ import copy
 import random
 from collections.abc import Collection, Sequence
 
-from prefixadv.model import BlockId, Instance, Request, TimedRequest, Universe
+from prefixadv.model import BlockId, CostModel, Instance, Request, TimedRequest, Universe
 from prefixadv.policies.base import Policy
-from prefixadv.timing import pinned_sets, start_order
+from prefixadv.timing import fits, sequential, with_durations
 
 
 class NoOpPolicy(Policy):
@@ -31,6 +32,9 @@ class NoOpPolicy(Policy):
 
     def choose_victim(self, t: int, leaves: Collection[BlockId]) -> BlockId:
         raise NotImplementedError
+
+    def on_hit(self, t: int, block: BlockId, depth: int) -> None:
+        pass
 
     def on_evict(self, block: BlockId) -> None:
         pass
@@ -74,6 +78,9 @@ class RefLRU(NoOpPolicy):
             self.last[b] = t
 
     def on_admit(self, t: int, block: BlockId, depth: int) -> None:
+        self.last[block] = t
+
+    def on_hit(self, t: int, block: BlockId, depth: int) -> None:
         self.last[block] = t
 
     def choose_victim(self, t: int, leaves: Collection[BlockId]) -> BlockId:
@@ -123,43 +130,28 @@ def reference_sequential_cost(requests: Sequence[Request], instance: Instance) -
     return total
 
 
-def brute_opt(seq: Sequence[TimedRequest], instance: Instance) -> int:
-    """Cheapest schedule, found by trying every legal eviction at every start. Tiny inputs only.
-    Assumes the sequence fits (no pinned set exceeds K)."""
-    uni, k, cost = instance.universe, instance.capacity, instance.cost
-    order = start_order(seq)
-    pins = pinned_sets(seq)
-    best: dict[tuple[int, frozenset[BlockId]], int] = {}
-
-    def after_evictions(state: frozenset[BlockId], pinned: frozenset[BlockId]) -> set:
-        if len(state) <= k:
-            return {state}
-        out: set[frozenset[BlockId]] = set()
-        for b in state:
-            if b in pinned or any(c in state for c in uni.children[b]):
-                continue
-            out |= after_evictions(state - {b}, pinned)
-        return out
-
-    def go(step: int, state: frozenset[BlockId]) -> int:
-        if step == len(order):
-            return 0
-        key = (step, state)
-        if key in best:
-            return best[key]
-        blocks = seq[order[step]].blocks
-        h = 0
-        while h < len(blocks) and blocks[h] in state:
-            h += 1
-        paid = sum(cost.cost(d) for d in range(h + 1, len(blocks) + 1))
-        nexts = after_evictions(state | set(blocks), pins[step])
-        best[key] = paid + min(go(step + 1, s) for s in nexts)
-        return best[key]
-
-    return go(0, frozenset())
-
-
 def random_requests(uni: Universe, n: int, rng: random.Random) -> list[Request]:
     """n random root-to-block paths."""
     blocks = sorted(uni.parent)
     return [uni.path(rng.choice(blocks)) for _ in range(n)]
+
+
+def random_case(
+    rng: random.Random, overlap: bool, max_requests: int = 12
+) -> tuple[Instance, list[TimedRequest]]:
+    """A random chains instance in the plan §5.3 ranges (2-4 sessions, depth 2-4, shared prefix
+    0-2, three cost models) and a sequence of 4..max_requests requests that fits. With
+    `overlap`, durations come from {1, 2, 3, 5}, redrawn until the sequence fits."""
+    uni = Universe.chains(rng.randint(2, 4), rng.randint(2, 4), rng.randint(0, 2))
+    longest = max(uni.depth.values())
+    k = rng.randint(longest, len(uni) - 1)
+    cost = rng.choice([CostModel(), CostModel(1, 1), CostModel(0, 2)])
+    reqs = random_requests(uni, rng.randint(4, max_requests), rng)
+    seq = sequential(reqs)
+    if overlap:
+        for _ in range(50):
+            cand = with_durations(reqs, [rng.choice([1, 2, 3, 5]) for _ in reqs])
+            if fits(cand, k):
+                seq = cand
+                break
+    return Instance(uni, k, cost), seq

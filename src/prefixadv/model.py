@@ -145,6 +145,7 @@ class Instance:
     capacity: int
     cost: CostModel
     reuse: str = "immediate"  # "immediate" is version 1, "delayed" is version 2
+    holes: bool = False  # stretch B (plan §2.7): drop rule 2, any unpinned block may be evicted
 
     def __post_init__(self) -> None:
         if self.capacity < 1:

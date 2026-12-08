@@ -57,7 +57,7 @@ def read_sequence(path: Path, universe: Universe) -> list[TimedRequest]:
 
 
 def cmd_ratio(args: argparse.Namespace) -> int:
-    instance = Instance(args.chains, args.capacity, CostModel.parse(args.cost))
+    instance = Instance(args.chains, args.capacity, CostModel.parse(args.cost), holes=args.holes)
     seq = read_sequence(args.seq_file, instance.universe)
     if not fits(seq, instance.capacity):
         print("warning: some pinned set exceeds the capacity; rule 9 overflow applies",
@@ -66,9 +66,9 @@ def cmd_ratio(args: argparse.Namespace) -> int:
     result = simulate(policy, seq, instance, seed=args.seed)
     try:
         best = opt.opt_cost(seq, instance, method=args.opt)
-    except NotImplementedError:
+    except NotImplementedError:  # pragma: no cover - only delayed reuse is left
         print(f"policy cost: {result.cost}")
-        print("OPT cost:    not available yet (prefixadv.opt.opt_cost is not implemented)")
+        print("OPT cost:    not available (no solver for delayed reuse yet)")
         return 2
     ratio = Fraction(result.cost, best)
     print(f"policy:      {args.policy}")
@@ -88,8 +88,11 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--capacity", required=True, type=int)
     r.add_argument("--seq-file", required=True, type=Path)
     r.add_argument("--cost", default="uniform", help="uniform or linear:A,B")
-    r.add_argument("--opt", default="dp", help="OPT solver: dp, ilp or brute")
+    r.add_argument("--opt", default="auto",
+                   help="OPT solver: auto (default: dp on small universes, else gap), "
+                        "dp, gap, ilp, sat or brute")  # fmt: skip
     r.add_argument("--seed", default=0, type=int)
+    r.add_argument("--holes", action="store_true", help="stretch B: any unpinned block may go")
     r.set_defaults(func=cmd_ratio)
     return parser
 

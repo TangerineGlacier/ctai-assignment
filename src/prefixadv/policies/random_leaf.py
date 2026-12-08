@@ -52,6 +52,9 @@ class RandomLeaf(Policy):
         for b in request.blocks:
             self._mark(b)
 
+    def on_hit(self, t: int, block: BlockId, depth: int) -> None:
+        pass  # holes: on_start already marked every block of the request
+
     def on_admit(self, t: int, block: BlockId, depth: int) -> None:
         pass  # marked in on_start
 

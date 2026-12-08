@@ -35,6 +35,10 @@ class LFU(Policy):
             count[b] += 1
             last[b] = t
 
+    def on_hit(self, t: int, block: BlockId, depth: int) -> None:
+        self._count[block] += 1  # holes: a hit past the first miss counts as an access too
+        self._last[block] = t
+
     def on_admit(self, t: int, block: BlockId, depth: int) -> None:
         self._count[block] = 1
         self._last[block] = t

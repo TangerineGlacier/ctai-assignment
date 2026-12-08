@@ -28,6 +28,9 @@ class UniformRandom(Policy):
     def on_start(self, t: int, request: TimedRequest, hit_len: int) -> None:
         pass
 
+    def on_hit(self, t: int, block: BlockId, depth: int) -> None:
+        pass
+
     def on_admit(self, t: int, block: BlockId, depth: int) -> None:
         pass
 

@@ -9,6 +9,10 @@ the call: never mutate it or keep a reference.
 
 The `t` passed to policy hooks is the index of the current start event (plan §4), so all
 blocks of one request share one access time. `on_end` gets the index of the latest start.
+
+With `instance.holes` (stretch B, plan §2.7) any unpinned block may be evicted, and a request
+pays for every block on its path that is not resident, wherever it sits. `on_start` still gets
+the number of leading hits; each hit past the first miss is reported through `on_hit`.
 """
 
 from __future__ import annotations
@@ -45,12 +49,17 @@ def simulate(
     """
     if instance.reuse != "immediate":
         raise NotImplementedError("delayed reuse (version 2) is not implemented yet")
-    uni, cost_of = instance.universe, instance.cost.cost
+    if instance.holes and type(policy).on_hit is Policy.on_hit:
+        raise NotImplementedError(
+            f"policy {policy.name!r} does not support holes: it must define on_hit"
+        )
+    uni, cost_of, holes = instance.universe, instance.cost.cost, instance.holes
+    depth = uni.depth
     for i, r in enumerate(seq):
         if not uni.is_path(r.blocks):
             raise ValueError(f"request {i} is not a root-to-block path: {r.blocks}")
 
-    cache = PrefixCache(uni, instance.capacity)
+    cache = PrefixCache(uni, instance.capacity, holes=instance.holes)
     policy.reset(instance, seed)
     pinned_by: dict[int, tuple[BlockId, ...]] = {}  # request index -> blocks it pinned
     per_request = [0] * len(seq)
@@ -66,14 +75,19 @@ def simulate(
         else:
             t += 1
             blocks = req.blocks
-            n = len(blocks)
             h = cache.hit_length(blocks)
-            for b in blocks[:h]:  # pin the hits first so eviction cannot take them
+            if holes:  # hits anywhere on the path; every other block is a miss
+                hit = tuple(b for b in blocks if b in cache)
+                missed = tuple(b for b in blocks if b not in cache)
+            else:  # prefix-closed: the hits are exactly the first h blocks
+                hit, missed = blocks[:h], blocks[h:]
+            for b in hit:  # pin the hits first so eviction cannot take them
                 cache.pin(b)
             policy.on_start(t, req, h)
+            for b in hit[h:]:  # only with holes: hits past the first miss
+                policy.on_hit(t, b, depth[b])
 
-            missing = n - h
-            while cache.free < missing and cache.has_leaves():
+            while cache.free < len(missed) and cache.has_leaves():
                 leaves = cache.leaf_view  # live set, not a copy: O(1) per eviction
                 victim = policy.choose_victim(t, leaves)
                 if victim not in leaves:
@@ -84,18 +98,18 @@ def simulate(
                 policy.on_evict(victim)
                 evictions += 1
 
-            admitted = min(missing, cache.free)  # rule 9: the shallowest that fit
-            for b in blocks[h : h + admitted]:
+            admitted = min(len(missed), cache.free)  # rule 9: the shallowest that fit
+            for b in missed[:admitted]:
                 cache.admit(b)
                 cache.pin(b)
-                policy.on_admit(t, b, uni.depth[b])
-            pinned_by[i] = blocks[: h + admitted]
+                policy.on_admit(t, b, depth[b])
+            pinned_by[i] = hit + missed[:admitted]
 
-            paid = sum(cost_of(d) for d in range(h + 1, n + 1))
+            paid = sum(cost_of(depth[b]) for b in missed)
             per_request[i] = paid
-            hits += h
-            misses += missing
-            overflow += missing - admitted
+            hits += len(hit)
+            misses += len(missed)
+            overflow += len(missed) - admitted
 
         if check:
             cache.check_invariants()
