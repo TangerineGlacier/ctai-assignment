@@ -17,6 +17,11 @@ frontier grows much faster, so use it on tiny cases only.
 
 `step` is exposed on its own so search methods can keep a frontier per search node and extend it
 one request at a time.
+
+Version 2 (`instance.reuse == "delayed"`, docs/delayed_reuse.md): a state is the resident set
+plus the ready time of each pending block, and `step` needs the request's start and end. A
+block is a hit only when resident and ready (ready at its time or earlier, rule 12). Pending
+blocks are pinned, so the extra state is a subset of the pinned set and stays small.
 """
 
 from __future__ import annotations
@@ -28,10 +33,13 @@ from prefixadv.model import BlockId, Instance, Request, TimedRequest, Universe
 from prefixadv.timing import pinned_sets, start_order
 
 State = frozenset[BlockId]
-Frontier = dict[State, int]
+Pending = frozenset[tuple[BlockId, int]]  # (block, ready time) for each pending block
+Frontier = dict  # State -> cost; with delayed reuse, (State, Pending) -> cost
 
 
-def initial_frontier() -> Frontier:
+def initial_frontier(instance: Instance | None = None) -> Frontier:
+    if instance is not None and instance.reuse == "delayed":
+        return {(frozenset(), frozenset()): 0}
     return {frozenset(): 0}
 
 
@@ -61,14 +69,26 @@ def _shrink(
 
 
 def step(
-    frontier: Frontier, request: Request, pinned: Collection[BlockId], instance: Instance
+    frontier: Frontier,
+    request: Request,
+    pinned: Collection[BlockId],
+    instance: Instance,
+    start: int | None = None,
+    end: int | None = None,
 ) -> Frontier:
     """The frontier after one more start. `pinned` is that start's pinned set, which must
-    contain the request's blocks and fit in the capacity."""
+    contain the request's blocks and fit in the capacity. With delayed reuse, `start` and
+    `end` are the request's times and the frontier must come from `initial_frontier(instance)`."""
     uni, k, cost, holes = instance.universe, instance.capacity, instance.cost, instance.holes
     if len(pinned) > k:
         raise ValueError(f"pinned set of {len(pinned)} blocks exceeds the capacity {k}")
     miss_cost = [cost.cost(d) for d in range(1, len(request) + 1)]
+    if instance.reuse == "delayed":
+        if start is None or end is None:
+            raise ValueError("delayed reuse needs the request's start and end")
+        if holes:
+            raise ValueError("delayed reuse is defined for prefix-closed caches only (rule 14)")
+        return _step_delayed(frontier, request, pinned, uni, k, miss_cost, start, end)
     out: Frontier = {}
     for s, c in frontier.items():
         if holes:
@@ -88,6 +108,38 @@ def step(
     return out
 
 
+def _step_delayed(
+    frontier: Frontier,
+    request: Request,
+    pinned: Collection[BlockId],
+    uni: Universe,
+    k: int,
+    miss_cost: list[int],
+    start: int,
+    end: int,
+) -> Frontier:
+    out: Frontier = {}
+    for (s, pending), c in frontier.items():
+        ready_at = {b: r for b, r in pending if r > start}  # the rest are ready now (rule 12)
+        h = 0
+        while h < len(request) and request[h] in s and request[h] not in ready_at:
+            h += 1
+        paid = c + sum(miss_cost[h:])
+        for b in request[h:]:  # rules 10 and 11
+            if b in ready_at:
+                ready_at[b] = min(ready_at[b], end)
+            elif b not in s:
+                ready_at[b] = end
+        u = s.union(request[h:]) if h < len(request) else s
+        key_pending = frozenset(ready_at.items())
+        succ = (u,) if len(u) <= k else _shrink(u, len(u) - k, pinned, uni, False)
+        for t in succ:  # pending blocks are pinned, so every successor keeps them
+            key = (t, key_pending)
+            if paid < out.get(key, paid + 1):
+                out[key] = paid
+    return out
+
+
 def opt_cost(seq: Sequence[TimedRequest], instance: Instance) -> int:
     """OPT by the DP. Raises ValueError if some pinned set exceeds the capacity."""
     pins = pinned_sets(seq)
@@ -96,7 +148,8 @@ def opt_cost(seq: Sequence[TimedRequest], instance: Instance) -> int:
             raise ValueError(
                 f"start {i} pins {len(p)} blocks, more than the capacity {instance.capacity}"
             )
-    frontier = initial_frontier()
+    frontier = initial_frontier(instance)
     for idx, pinned in zip(start_order(seq), pins):
-        frontier = step(frontier, seq[idx].blocks, pinned, instance)
+        r = seq[idx]
+        frontier = step(frontier, r.blocks, pinned, instance, r.start, r.end)
     return min(frontier.values())

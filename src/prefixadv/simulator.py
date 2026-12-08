@@ -46,9 +46,16 @@ def simulate(
     """Run the policy over the timed sequence and return what it paid.
 
     With `check=True` every cache invariant of plan §9 is recomputed after every event.
+
+    With `instance.reuse == "delayed"` (version 2, docs/delayed_reuse.md) a block admitted by a
+    miss is pending until the end of the request that computed it (or of an earlier-ending
+    request that computed it again), and only resident ready blocks are hits. Recomputing a
+    resident pending block is paid for but takes no new slot; the policy sees it through
+    `on_hit` when it defines one, as an access that is not a hit.
     """
-    if instance.reuse != "immediate":
-        raise NotImplementedError("delayed reuse (version 2) is not implemented yet")
+    delayed = instance.reuse == "delayed"
+    if delayed and instance.holes:
+        raise ValueError("delayed reuse is defined for prefix-closed caches only (rule 14)")
     if instance.holes and type(policy).on_hit is Policy.on_hit:
         raise NotImplementedError(
             f"policy {policy.name!r} does not support holes: it must define on_hit"
@@ -65,8 +72,10 @@ def simulate(
     per_request = [0] * len(seq)
     hits = misses = evictions = overflow = 0
     t = -1  # index of the current start event
+    ready_at: dict[BlockId, int] = {}  # delayed reuse: pending block -> time it becomes ready
+    touches = type(policy).on_hit is not Policy.on_hit
 
-    for _, kind, i in events(seq):
+    for now, kind, i in events(seq):
         req = seq[i]
         if kind == END:
             for b in pinned_by.pop(i):
@@ -76,6 +85,10 @@ def simulate(
             t += 1
             blocks = req.blocks
             h = cache.hit_length(blocks)
+            if delayed:  # rule 5': leading blocks that are resident and ready
+                for b in [b for b, r in ready_at.items() if r <= req.start]:
+                    del ready_at[b]  # ready now (rule 12)
+                h = next((j for j, b in enumerate(blocks[:h]) if b in ready_at), h)
             if holes:  # hits anywhere on the path; every other block is a miss
                 hit = tuple(b for b in blocks if b in cache)
                 missed = tuple(b for b in blocks if b not in cache)
@@ -86,8 +99,17 @@ def simulate(
             policy.on_start(t, req, h)
             for b in hit[h:]:  # only with holes: hits past the first miss
                 policy.on_hit(t, b, depth[b])
+            recomputed = tuple(b for b in missed if b in cache)  # delayed: resident, pending
+            if recomputed:
+                for b in recomputed:
+                    cache.pin(b)
+                    if touches:
+                        policy.on_hit(t, b, depth[b])
+                missed_new = tuple(b for b in missed if b not in cache)
+            else:
+                missed_new = missed
 
-            while cache.free < len(missed) and cache.has_leaves():
+            while cache.free < len(missed_new) and cache.has_leaves():
                 leaves = cache.leaf_view  # live set, not a copy: O(1) per eviction
                 victim = policy.choose_victim(t, leaves)
                 if victim not in leaves:
@@ -98,22 +120,31 @@ def simulate(
                 policy.on_evict(victim)
                 evictions += 1
 
-            admitted = min(len(missed), cache.free)  # rule 9: the shallowest that fit
-            for b in missed[:admitted]:
+            admitted = min(len(missed_new), cache.free)  # rule 9: the shallowest that fit
+            for b in missed_new[:admitted]:
                 cache.admit(b)
                 cache.pin(b)
                 policy.on_admit(t, b, depth[b])
-            pinned_by[i] = hit + missed[:admitted]
+            pinned_by[i] = hit + recomputed + missed_new[:admitted]
+            if delayed:  # rules 10 and 11
+                for b in recomputed:
+                    if b in ready_at:
+                        ready_at[b] = min(ready_at[b], req.end)
+                for b in missed_new[:admitted]:
+                    ready_at[b] = req.end
 
             paid = sum(cost_of(depth[b]) for b in missed)
             per_request[i] = paid
             hits += len(hit)
             misses += len(missed)
-            overflow += len(missed) - admitted
+            overflow += len(missed_new) - admitted
 
         if check:
             cache.check_invariants()
             _check_pins(cache, seq, pinned_by)
+            for b, ready in ready_at.items():  # entries already ready are dropped lazily
+                if ready > now and (b not in cache or not cache.pin_count(b)):
+                    raise CacheError(f"pending block {b} is not resident and pinned")
 
     if check and any(cache.pin_count(b) for b in cache.resident):
         raise CacheError("blocks are still pinned after the last end event")

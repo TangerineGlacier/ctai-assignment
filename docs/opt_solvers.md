@@ -17,7 +17,8 @@ The exact offline optimum (plan §5) for version 1 (immediate reuse), with and w
 | `brute` | exhaustive search (`brute.py`) | tests only |
 
 All exact methods support `instance.holes`, and every one is checked against the DP (and the
-DP against brute force) on random cases in `tests/test_opt.py`.
+DP against brute force) on random cases in `tests/test_opt.py`. Version 2 (delayed reuse) is
+supported by `dp`, `gap` and `brute`, cross-checked in `tests/test_delayed.py`.
 
 ## Decisions
 
@@ -114,6 +115,10 @@ rows; results go under `experiments/results/`, which is never committed (plan §
 
 ## Open
 
-- Version 2 (delayed reuse) has no solver yet; every method raises `NotImplementedError`.
+- Version 2 (delayed reuse) is supported by `dp`, `gap`, `brute`, `opt_bounds()` and `auto`
+  (rules in `docs/delayed_reuse.md`); `ilp` and `sat` raise `NotImplementedError` for it.
+  Speed (`bench_fast_opt.py --reuse delayed`): the gap ILP is as fast as for version 1
+  (16×16×320: 0.6 s, 64×16×1,280: 9 s) and the LP bounds stay within 0.5%; the DP is about 4×
+  slower than for version 1 (6×8×80: 11.5 s), which `auto` already avoids by using gap there.
 - Whether leaf-only OPT is NP-hard is open. The fractional LP optima without holes (in about
   10–20% of small cases) show that the prefix rule is what breaks the interval structure.

@@ -168,7 +168,7 @@ engine.
    it. Using `end` as the ready time matches PrefixSim's documented semantics and SGLang's
    output blocks, but it is pessimistic for SGLang's prompt blocks.
 
-## Recommendation (needs Nishumbh's confirmation)
+## Recommendation (adopted 8 Dec 2026: see the rules below)
 
 **Two slots.** Version 2 should give a block a **pending** state, distinct from resident and
 reusable. A pending block:
@@ -189,5 +189,61 @@ for prompt KV is earlier (after prefill), and vLLM's is effectively immediate, w
 already covers. If this is confirmed, `Instance.reuse="delayed"` would mean "ready at end", and
 "ready at prefill end" would be a possible later variant.
 
-Items for Nishumbh to confirm: (a) two slots rather than one; (b) ready time = request end;
-(c) fold duplicates (one slot per block id) rather than charge a slot per computing request.
+All three were adopted: (a) two states, (b) ready time = request end, (c) fold duplicates.
+
+## Version 2 rules (adopted 8 Dec 2026)
+
+Version 2 is `Instance.reuse = "delayed"`. It keeps rules 1–4 and 6–9 of plan §2.2, replaces
+rule 5 by rule 5′, and adds rules 10–14. It writes out plan §2.5 and settles its open points.
+
+5′. **Hit length** h is the number of leading blocks of the request that are resident *and
+    ready* when it starts.
+
+10. **Pending.** A block admitted by a miss is pending: it takes a slot like any resident
+    block but is not a hit for anyone. It becomes ready at the end of the request that
+    computed it.
+
+11. **Recomputing a pending block.** A request pays for every block after its hit length
+    (rule 6), including resident pending ones. Recomputing a resident pending block takes no
+    new slot (one slot per block, as SGLang folds duplicates), and the block becomes ready at
+    the earlier of its current ready time and this request's end.
+
+12. **Ties.** A block that becomes ready at time t is ready for every start at time t, because
+    ends come before starts (rule 3). Of two requests starting at the same time, the later one
+    in file order sees the earlier one's new blocks as pending.
+
+13. **Eviction forgets.** An evicted block is gone; admitted again, it is pending again. While
+    pending, a block is pinned by the request computing it (rule 4), so it cannot be evicted
+    then.
+
+14. **Scope.** Version 2 is defined for prefix-closed caches only. `holes=True` together with
+    `reuse="delayed"` is refused: no engine combines the two (vLLM is immediate reuse with
+    holes, SGLang is leaf-only with delayed reuse; `docs/real_systems.md`), and with holes a
+    ready block could sit under a pending parent.
+
+Consequences, each checked by the tests:
+
+- **Ready blocks are prefix-closed.** A pending block was absent when its request started, so
+  its whole subtree was absent too; anything below it admitted since then is pending with a
+  ready time no earlier than its own. So h is also the number of resident ready blocks on the
+  path, and every block after h is either absent or pending.
+- **Pending blocks are always pinned.** The pinned set, the capacity check and the sequences on
+  which OPT is defined are exactly those of version 1.
+- **Version 2 never costs less than version 1** for OPT: it only takes hits away.
+- **Version 1 is version 2 with ready time = start.** With one-at-a-time timing, or whenever no
+  two overlapping requests share a block, the two versions give the same costs.
+
+### How the solvers handle it
+
+- **DP:** the state is the resident set plus each pending block's ready time. Pending blocks are
+  pinned, so this adds little: the pending part is a subset of the pinned set.
+- **Gap ILP:** a block is ready at its next use only if it stayed resident since some earlier
+  use whose request has already ended. So the hit at a use needs every gap variable from the
+  latest such use onwards to be 1: one hit variable per use, bounded by those gap variables.
+- **Brute force:** extended independently of the DP, as for version 1.
+- The per-step `ilp` and `sat` solvers do not support version 2; `auto` uses the DP or the gap
+  ILP.
+
+A "ready at prefill end" variant (closer to SGLang's prompt blocks) needs only a different ready
+time per request, for example from `input_length`, which every trace we use carries. It is not
+implemented.

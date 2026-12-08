@@ -14,7 +14,7 @@ from prefixadv.policies.base import register
 from prefixadv.timing import sequential, with_durations
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "example.jsonl"
-KEYS = {"experiment", "trace", "policy", "capacity", "compute_saving", "hit_ratio"}
+KEYS = {"experiment", "trace", "policy", "capacity", "compute_saving", "hit_ratio", "reuse"}
 
 register("test_e1_ref_lru")(RefLRU)
 
@@ -82,3 +82,16 @@ def test_unknown_policy_raises() -> None:
     uni, seq = trace_io.read_trace(EXAMPLE)
     with pytest.raises(KeyError):
         run_e1("no_such_policy", "example", uni, seq, [6])
+
+
+def test_delayed_reuse_never_saves_more() -> None:
+    rng = random.Random(4)
+    uni = Universe.chains(3, 3)
+    reqs = random_requests(uni, 40, rng)
+    seq = with_durations(reqs, [rng.choice([1, 3, 6]) for _ in reqs])
+    caps = [len(uni), len(uni) * 2]
+    now = run_e1("test_e1_ref_lru", "r", uni, seq, caps)
+    later = run_e1("test_e1_ref_lru", "r", uni, seq, caps, reuse="delayed")
+    assert [r["reuse"] for r in now + later] == ["immediate"] * 2 + ["delayed"] * 2
+    for a, b in zip(now, later):
+        assert b["compute_saving"] <= a["compute_saving"]
