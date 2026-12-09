@@ -52,7 +52,7 @@ def test_cells_cover_the_grid_and_skip_cruel_on_randomised_policies() -> None:
     with pytest.raises(ValueError, match="unknown policy"):
         adversarial.cells(_run(policies=["nope"]))
     with pytest.raises(ValueError, match="unknown method"):
-        adversarial.cells(_run(methods=["beam"]))
+        adversarial.cells(_run(methods=["genetic"]))
     with pytest.raises(ValueError, match="lengths"):
         adversarial.cells(_run(lengths=[]))
 

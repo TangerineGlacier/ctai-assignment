@@ -10,7 +10,7 @@ is one cell: one search for one policy on one instance. A cell writes one result
       costs: [uniform, "linear:1,1"]
       durations: [[1], [1, 2, 4]]         # {1} is one-at-a-time; more values allow overlap
       policies: [lru, fifo]
-      methods: [local_search]             # random_search, cruel, local_search
+      methods: [local_search]             # random_search, cruel, local_search, beam, mcts
       budgets: [3600]                     # objective evaluations per search
       seeds: [0]                          # search seeds; each is a separate cell
       restarts: 3                         # local search restarts
@@ -44,8 +44,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from prefixadv.adversary.beam import Beam
 from prefixadv.adversary.cruel import Cruel
 from prefixadv.adversary.local_search import LocalSearch
+from prefixadv.adversary.mcts import MCTS
 from prefixadv.adversary.objective import FINAL_SEEDS, Objective
 from prefixadv.adversary.random_search import RandomSearch
 from prefixadv.model import CostModel, Instance, Universe
@@ -54,7 +56,7 @@ from prefixadv.policies.base import available, make_policy
 if TYPE_CHECKING:
     from prefixadv.experiments import Config
 
-METHODS = ("random_search", "cruel", "local_search")
+METHODS = ("random_search", "cruel", "local_search", "beam", "mcts")
 CAPACITY_KEYWORDS = ("min", "mid", "max", "all")
 
 
@@ -146,6 +148,10 @@ def _method(cell: Cell, run: dict[str, Any]) -> Any:
         return RandomSearch(keep=1, seeds=search_seeds)
     if cell.method == "cruel":
         return Cruel()
+    if cell.method == "beam":
+        return Beam(keep=1, seeds=search_seeds)
+    if cell.method == "mcts":
+        return MCTS(keep=1, seeds=search_seeds)
     return LocalSearch(restarts=run.get("restarts", 3), seeds=search_seeds)
 
 
