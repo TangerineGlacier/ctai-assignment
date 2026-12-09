@@ -135,9 +135,9 @@ def test_cli_missing_results_exits_1(tmp_path: Path, capsys: pytest.CaptureFixtu
 def test_cli_run_flag_without_runner_exits_1(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, _, err = run(capsys, str(write_config(tmp_path)), "--run")
+    code, _, err = run(capsys, str(write_config(tmp_path, experiment="E4")), "--run")
     assert code == 1
-    assert "no runner for E2 yet" in err
+    assert "no runner for E4 yet" in err
 
 
 def test_cli_usage_error_exits_2(capsys: pytest.CaptureFixture[str]) -> None:
@@ -168,7 +168,7 @@ def test_e1_runner_is_registered() -> None:
     from prefixadv.analysis import e1
 
     assert experiments.RUNNERS["E1"] is e1.run_config
-    assert "E2" not in experiments.RUNNERS
+    assert "E4" not in experiments.RUNNERS  # E2, E3 and E7: tests/test_adversarial_runner.py
 
 
 def test_cli_reports_a_failed_subprocess(

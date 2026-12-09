@@ -1,0 +1,148 @@
+# Adversarial search, E2, E3 and E7 (draft)
+
+Draft for Sreevatsan, owned by Tejas. Started 9 Dec 2026. The method sections and the E2, E3 and E7 results are complete; the results come from the core run of 9 Dec. The lower-bound family is not started.
+
+## Policies under test
+
+We test six eviction policies. Each sees only the current set of evictable leaves (resident, unpinned, no resident child) and picks one, so the same rule applies with or without overlapping requests (plan §4). Here t is the index of the current request start, shared by all blocks of a request.
+
+- **LRU** evicts the leaf with the oldest last access; **FIFO** the leaf admitted earliest. Ties go to the deeper block, then the smaller id.
+- **LFU** evicts the leaf with the fewest accesses since admission; ties go to the older last access.
+- **cost_aware** evicts the leaf with the lowest c(depth) / (t − last access + 1): cheap blocks and blocks idle for a long time go first. Ties go to the older last access. Under a uniform cost it orders leaves exactly as LRU does.
+- **random_leaf** is the randomised marking rule RLT of [randomization] (Algorithm 1). Every block a request touches is marked; the victim is drawn uniformly from the unmarked leaves; when the marked set reaches K + 1 blocks a new phase starts with only the latest block marked. The paper proves it Θ(log(K − L))-competitive, where L is the minimum path length, against Θ(K − L) for leaf LRU. The paper does not say what to do when every leaf is marked; like the authors' code, we then clear the marks.
+- **random** evicts a uniformly random leaf, as a baseline.
+
+Where the plan gives no final tie-break (LFU and cost_aware), we fall back to the deeper block, then the smaller id. The randomised policies draw from a sorted candidate list with a seeded generator, so every run depends only on its seed.
+
+*(This section may belong with the model; move it as you see fit.)*
+
+## Adversarial search
+
+**Objective.** For a timed request sequence σ and cache size K, the adversary maximises ρ(σ) = cost_policy(σ, K) / cost_OPT(σ, K). OPT obeys the same rules and sees the same start and end times, but knows the whole sequence. Costs are integers, so we keep ρ as an exact fraction and also record the gap cost_policy − cost_OPT. OPT comes from the solvers described in the OPT section: the state-space DP on universes of up to 24 blocks, and the gap ILP above that.
+
+**Instances and moves.** Following plan §6.1, a universe is m sessions of depth D hanging off a shared prefix of length s, so it has mD + s blocks and any block can be requested. A move is a pair (block, duration): request i is the path from the root to that block, starts at tick i and lasts the chosen number of ticks. A sequence of length n is n moves. With every duration 1, requests are served one at a time; durations of 2 or 4 make requests overlap.
+
+**Legality.** A sequence is legal if the pinned set (the union of the paths of the requests in flight) never exceeds K at any start. Illegal sequences are skipped, never scored. Random sequences are built one move at a time, each drawn uniformly from the moves that keep the sequence legal. This is exact: request i starts after every earlier request, so it can only change the pinned sets from its own start onward, and those are checked as they are built. A legal move always exists: if no request is in flight, any path fits because K ≥ D + s; otherwise, re-requesting the root of the latest request still in flight adds no new block. With every duration 1 nothing earlier is still in flight, so this is a uniform draw from all moves. Drawing whole sequences and rejecting illegal ones almost never succeeded when the cache was small and requests overlapped.
+
+**Randomised policies.** The adversary is oblivious: it fixes the whole sequence before the policy flips any coins. A randomised policy's cost is therefore the mean over seeds. During a search every candidate is scored on the same seeds (10 in E2), so candidates are compared on equal terms. The best sequence is then scored again on 1,000 fresh seeds that the search never saw, and we report that mean with a 95% confidence interval (1.96 standard errors). A search method that reads the policy's cache state would break this rule, so cruel is not run on randomised policies.
+
+**Budget.** Methods are compared on equal budgets of objective evaluations. Each evaluation is one OPT solve plus one simulation (one per seed for randomised policies). Scores are memoised by sequence, so revisiting a sequence costs nothing, and no method ever spends more than its budget.
+
+**Search methods.**
+
+- **random_search** scores random legal sequences and keeps the best. It is the floor that any real method should beat.
+- **cruel** is the classic greedy adversary. At each step it requests the legal move with the highest immediate miss cost given the policy's current cache. Ties go to the deeper block, then the smaller id, then the shorter duration. It builds one sequence, so it uses one evaluation whatever the budget.
+- **local_search** starts from a random legal sequence and repeatedly replaces one or two positions with random moves, keeping the change if the ratio does not drop. Accepting equal ratios lets it cross plateaus. It runs three restarts that share the budget.
+
+Beam search, MCTS and exhaustive search (plan §6.3) are not yet included. They would extend the method comparison in E3.
+
+**Validation.** Plan §6.4 reports a scratch run on three sessions of depth 4 with K = 6, uniform cost, LRU and every duration 1. Our implementation reproduces it at seed 0 (`scripts/baseline_table.py`, about 10 s):
+
+| length | random, mean of 200 | random, worst of 200 | local search, 3 × 1,200 |
+|---|---|---|---|
+| 10 | 1.09 (plan 1.09) | 1.36 (plan 1.36) | 1.60 (plan 1.60) |
+| 20 | 1.16 (plan 1.17) | 1.43 (plan 1.44) | 1.67 (plan 1.65) |
+| 40 | 1.21 (plan 1.21) | 1.41 (plan 1.41) | 1.80 (plan 1.72) |
+
+*Table A. Best ratios on the plan §6.4 instance. Plan values come from an independent scratch implementation; exact values depend on the seed.*
+
+The table is identical whether OPT comes from the DP or from brute force. Random sequences are rarely bad: their mean ratio stays close to 1 and grows slowly with length. Local search finds much worse sequences, and its advantage grows with length.
+
+**What the ratios mean.** Every search here is a heuristic, so a ratio it finds is a lower bound on the policy's worst case for that instance: some sequence is at least that bad. Exhaustive search over short sequences would give the true maximum.
+
+## E2: Worst ratios per policy
+
+**Question.** How badly can each policy be made to perform relative to OPT, and how does that depend on sequence length and cache size?
+
+**Setup.** We run local search with 3,600 evaluations (the §6.4 budget) on a core grid of 3,744 cells:
+
+- all 18 universe shapes of plan §6.1: m ∈ {2, 3, 4} sessions, depth D ∈ {2, 4, 8}, shared prefix s ∈ {0, 2};
+- three cache sizes per universe: the smallest that fits one request (K = D + s), the largest that still forces evictions (K = mD + s − 1), and the midpoint (the tiny 2 × 2 universes have only two distinct sizes);
+- lengths 10, 20 and 40;
+- uniform cost and linear cost c(d) = 1 + d;
+- durations {1} (no overlap) and {1, 2, 4} (overlap; used by E7);
+- the six policies.
+
+Randomised policies use 10 seeds during the search and 1,000 fresh seeds for the final score. The plan's full grid also has every cache size and length 80. We left those out for time: we measured up to six minutes per cell for the largest universes at length 80, about 12–20 hours for the whole grid. The full grid is one edit to `experiments/configs/e2.yaml`. Every result row stores the worst sequence found with its timing, both costs and the git commit, so the sequences can be replayed and passed to E4.
+
+**Results.** All 3,744 cells found a legal sequence. Table B gives the worst ratio found for each policy.
+
+| policy | worst overall | no overlap | overlap | uniform cost | linear cost | median (3+ sessions) |
+|---|---|---|---|---|---|---|
+| LFU | **8.727** (96/11) | 8.727 | 4.980 | 8.727 | 8.264 | 2.597 |
+| cost_aware | 2.348 | 2.344 | 2.348 | 2.222 | 2.348 | 1.615 |
+| LRU | 2.268 | 2.268 | 2.203 | 2.222 | 2.268 | 1.609 |
+| FIFO | 2.245 | 2.195 | 2.245 | 2.167 | 2.245 | 1.600 |
+| random_leaf | 2.071 ± 0.006 | 2.071 | 2.044 | 1.947 | 2.071 | 1.521 |
+| random | 1.947 ± 0.012 | 1.947 | 1.850 | 1.802 | 1.947 | 1.387 |
+
+*Table B. E2, worst ratio found per policy over the core grid. For the randomised policies, ± is the 95% interval over 1,000 fresh seeds, as a ratio. The median is over cells with three or four sessions (see below).*
+
+- **LFU is by far the most exploitable.** Its worst ratio is almost four times the others', and it grows fastest with length: 3.0, 5.7 and 8.7 at lengths 10, 20 and 40 without overlap. The worst sequence (3 sessions of depth 8, K = 15, length 40) first requests one deep path four times, building up high access counts, then alternates between the two other sessions. LFU keeps the once-popular path because its counts are higher, and misses on almost every request of the two sessions actually in use. This is LFU's familiar weakness to stale popularity, and since its ratio still rises steeply at length 40, we expect it to keep growing with longer sequences.
+- **LRU, FIFO and cost_aware are close together,** with worst ratios of 2.2–2.35 and medians of about 1.6. Under a uniform cost, cost_aware's worst ratio is exactly LRU's (2.222), as it should be, since the two pick the same victims. Under the linear cost it is slightly worse than LRU (2.348 against 2.268): scoring by recompute cost did not make it harder to exploit.
+- **The randomised policies are the hardest to exploit.** random_leaf (RLT) reaches 2.07 and plain random 1.95, both below every deterministic policy, and their medians are lowest too. This agrees with the direction of [randomization]'s guarantee for RLT against leaf LRU. On instances this small the bounds themselves (logarithmic against linear in K − L) are far above anything we found, so the comparison is qualitative.
+- **Longer sequences are worse for every policy.** LRU's worst ratio is 1.80, 2.09 and 2.27 at lengths 10, 20 and 40 (`experiments/figures/e2_length.pdf`). The search budget is the same at every length, so these are lower bounds that a larger budget would likely raise (see E3).
+- **Mid-sized caches are the most exploitable** (`experiments/figures/e2_capacity.pdf`, with cache size as a share of the universe). For LRU, the median ratio is 1.60 at the smallest K, 1.68 at the middle K and 1.14 at the largest K (one block short of the whole universe), where there is little room to make a policy choose badly.
+- **With two sessions, every policy is optimal.** All 1,152 cells on two-session universes have ratio exactly 1, for every policy, including random. This is not a search failure: an exhaustive check of every short sequence on small two-session universes (2 × 2, 2 × 3 and 2 × 2 + 1, all cache sizes, up to 43,000 sequences, with and without overlap) found no sequence on which LRU, FIFO, LFU or cost_aware pays more than OPT. With two chains and leaf-only eviction, the choice of victim apparently never matters. A proof would fit the theory section.
+
+The worst LRU sequence (4 sessions of depth 8, K = 19, length 40, linear cost, ratio 161/71) shows no simple repeating pattern; E4 analyses the worst sequences: the 10 worst per deterministic policy and the 5 worst per randomised one are in `experiments/handoff/e2_top50.jsonl` (`scripts/e2_top_sequences.py`), and every row in `experiments/results/e2.jsonl` carries its sequence.
+
+## E3: Comparing search methods
+
+**Question.** Which search method finds bad sequences fastest, and does more budget keep helping?
+
+**Setup.** The plan §6.4 instance (3 × 4, K = 6, length 20, uniform cost), without and with overlap, for LRU and LFU. We run random_search, cruel and local_search at budgets of 10², 10³, 10⁴ and 10⁵ evaluations, with three search seeds each, for 144 runs. cruel uses one evaluation at every budget, so it appears as a flat line.
+
+**Results.** Table C gives the best ratio over the three seeds; Figures `experiments/figures/e3_evaluations_lru.pdf` and `e3_evaluations_lfu.pdf` plot it per policy.
+
+| policy, overlap | method | 10² | 10³ | 10⁴ | 10⁵ |
+|---|---|---|---|---|---|
+| LRU, no | random_search | 1.42 | 1.50 | 1.58 | 1.58 |
+| LRU, no | local_search | 1.50 | 1.67 | 1.71 | 1.79 |
+| LRU, yes | random_search | 1.43 | 1.43 | 1.44 | 1.47 |
+| LRU, yes | local_search | 1.40 | 1.61 | 1.71 | 1.80 |
+| LFU, no | random_search | 1.61 | 1.86 | 2.19 | 2.60 |
+| LFU, no | local_search | 2.33 | 3.33 | 5.67 | 6.33 |
+| LFU, yes | random_search | 1.33 | 1.46 | 1.64 | 1.91 |
+| LFU, yes | local_search | 1.40 | 2.89 | 5.33 | 6.33 |
+
+*Table C. E3, best ratio over three seeds on the plan §6.4 instance (3 × 4, K = 6, length 20). cruel finds 1.29 in every case.*
+
+- **Local search is the strongest method at every budget above 10².** With LRU it reaches 1.79, against 1.58 for random search. With LFU the gap is wider: 6.33 against 2.60.
+- **More budget keeps helping local search.** It improves at every step up to 10⁵ evaluations, and the best sequences in the 10⁵ runs were found late (after 22,000–92,000 evaluations), so it has not converged. Random search with LRU plateaus at 1.58 from 10⁴ on.
+- **cruel is weak.** Greedy choice finds 1.29 in every case, below random search at 100 evaluations. Making the policy miss now is not the same as setting up later misses.
+- For comparison, E2's budget of 3,600 evaluations lies between the 10³ and 10⁴ columns, so E2's ratios are not the end of what local search can find.
+
+## E7: Does overlap help the adversary?
+
+**Question.** With overlapping requests, more blocks are pinned at once, and pinning restricts both the policy and OPT. Does the freedom to choose durations let the adversary find worse sequences?
+
+**Setup.** Every E2 cell is run twice: with durations {1} and with {1, 2, 4}. E7 compares the best ratio per policy between the two. Plan §6.4 reports a first check in which overlap did not help: on 3 × 4 with K = 8, local search found 1.65 and 1.68 at lengths 10 and 20 without overlap, against 1.50 and 1.64 with it. Its explanation is that pinning restricts OPT as well, and the larger move set makes the search harder. We treat the effect as an open question.
+
+**Results.** At E2's budget, overlap mostly does *not* help the adversary (`experiments/figures/e7_overlap.pdf`).
+
+- Comparing each E2 cell with and without overlap, the ratio found with overlap is higher in 255 of 1,872 pairs, lower in 906 and equal in 711.
+- The best ratio per policy barely changes, except for LFU, where it falls from 8.73 to 4.98 with overlap. For LRU it is 2.27 without and 2.20 with; for FIFO and cost_aware overlap is very slightly higher (2.25 against 2.20, and 2.348 against 2.344).
+- random_leaf is the most neutral: overlap is higher in 103 cells and lower in 113.
+- The drop grows with length: the mean difference per cell is −0.05 at length 10, −0.10 at 20 and −0.17 at 40.
+
+This agrees with the plan's first check, but E3 suggests much of the drop comes from the search rather than from the model. With overlap, the move set is three times larger, and at a fixed budget local search finds less. Given 10⁵ evaluations, local search reaches the same ratio with and without overlap on the §6.4 instance (LRU 1.80 against 1.79, LFU 6.33 in both). So the honest conclusion is narrower: on these instances we found no evidence that overlap makes policies worse relative to OPT, and some of its apparent protective effect is a harder search, not a real protection.
+
+## Lower-bound family for LRU
+
+*Not started.* The classical baseline and the plan are in `docs/report.md` §1.4 (Vyoman). Two starting points for a prefix-specific family:
+
+- **The worst E2 sequences for LRU.** If they repeat a cycle, they can be parametrised by K or by the number of sessions.
+- **The construction in [randomization] (Appendix C.1).** Paths share a prefix of length L − 1 and differ in their last block, and are requested in a loop of K − L + 2. Leaf LRU then misses about K − L + 1 times per phase, where OPT misses about once. (We read this from a summary of the appendix; check the paper's exact statement before citing it.)
+
+## Sources for the numbers
+
+- Table A: `python scripts/baseline_table.py` at commit 1c71ea5; seed 0.
+- Tables B and C and the E7 counts: `python -m prefixadv.experiments experiments/configs/{e2,e3,e7}.yaml --run`, run 9 Dec 2026. Results are in `experiments/results/`, one row per cell. E2 was interrupted by a reboot and resumed: 463 rows carry commit 1c71ea5 and 3,281 carry 0a36488, which differ only in the resume step of the runner, not in the search or the scoring.
+- The two-session check: an exhaustive enumeration over every sequence of length 4–6 (script not yet in the repo; it takes about 20 s).
+- Timings used for the grid choice: local search on this machine (20 logical cores), measured 8–9 Dec.
+
+## References to add or check
+
+- [randomization] Wu, Silwal, Zhang, "Randomization Boosts KV Caching, Learning Balances Query Load: A Joint Perspective", ICLR 2026, arXiv 2601.18999. Already in the proposal's bibliography; Algorithm 1, Theorems 4, 6 and 8, and Appendix C.1 are the parts used here.
+- Fiat et al. 1991, the classical marking algorithm that RLT builds on. Cite only if the policy description mentions it.

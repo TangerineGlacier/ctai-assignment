@@ -1,0 +1,17 @@
+# Smoke test for the E3 pipeline: every method at small budgets on the plan 6.4 instance.
+experiment: E3
+results: experiments/results/smoke/e3.jsonl
+figures:
+  - kind: ratio_vs_evaluations
+    output: experiments/results/smoke/e3_evaluations.pdf
+run:
+  universes: [[3, 4, 0]]
+  capacities: [6]
+  lengths: [20]
+  costs: [uniform]
+  durations: [[1]]
+  policies: [lru]
+  methods: [random_search, cruel, local_search]
+  budgets: [10, 100, 1000]
+  seeds: [0, 1]
+  workers: 0

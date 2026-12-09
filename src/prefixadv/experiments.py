@@ -30,7 +30,7 @@ from typing import Any
 
 import yaml
 
-from prefixadv.analysis import e1, plots
+from prefixadv.analysis import adversarial, e1, plots
 
 EXPERIMENTS = tuple(f"E{i}" for i in range(1, 8))
 
@@ -98,7 +98,12 @@ def load_config(path: str | Path) -> Config:
 
 # --- run step -------------------------------------------------------------------------------
 # Each experiment's runner reads config.run and writes its rows to config.results.
-RUNNERS: dict[str, Callable[[Config], None]] = {"E1": e1.run_config}
+RUNNERS: dict[str, Callable[[Config], None]] = {
+    "E1": e1.run_config,
+    "E2": adversarial.run_config,
+    "E3": adversarial.run_config,
+    "E7": adversarial.run_e7,  # reuses E2's rows
+}
 
 
 def run_experiment(config: Config) -> None:

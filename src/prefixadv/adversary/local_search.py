@@ -14,9 +14,9 @@ from __future__ import annotations
 import random
 from collections.abc import Sequence
 
-from prefixadv.adversary.base import Found, Move, alphabet, build, ranked
+from prefixadv.adversary.base import Found, alphabet, build, random_legal, ranked
 from prefixadv.adversary.objective import Objective, OptSolver
-from prefixadv.model import Instance, Universe
+from prefixadv.model import Instance
 from prefixadv.timing import fits
 
 
@@ -51,7 +51,7 @@ class LocalSearch:
             if objective.evaluations >= budget:
                 break  # scoring another start would overspend a budget smaller than restarts
             limit = budget * (r + 1) // self.restarts  # this restart's share ends here
-            cur = _random_legal(rng, uni, moves, length, k)
+            cur = random_legal(rng, uni, moves, length, k)
             if cur is None:
                 break
             cur_res = objective(build(uni, cur))
@@ -73,18 +73,3 @@ class LocalSearch:
             found.append(Found(build(uni, cur), cur_res, self.method, cur_at, seed))
         return ranked(found, len(found))
 
-
-def _random_legal(
-    rng: random.Random,
-    uni: Universe,
-    moves: list[Move],
-    length: int,
-    capacity: int,
-    tries: int = 1000,
-) -> list[Move] | None:
-    """A uniformly random sequence of moves whose pinned set fits, or None after `tries`."""
-    for _ in range(tries):
-        cand = [rng.choice(moves) for _ in range(length)]
-        if fits(build(uni, cand), capacity):
-            return cand
-    return None

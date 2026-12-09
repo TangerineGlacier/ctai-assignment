@@ -1,0 +1,331 @@
+"""Runners for the adversarial experiments E2, E3 and E7 (plan §6, §8).
+
+E2 and E3 share one runner. Its `run:` mapping describes a grid, every combination of which
+is one cell: one search for one policy on one instance. A cell writes one results row.
+
+    run:
+      universes: [[3, 4, 0], [2, 2, 0]]   # [sessions, depth, shared], plan §6.1 chains
+      capacities: [min, mid, max]         # keywords, ints, or "all" (D+s .. |U|-1)
+      lengths: [10, 20]
+      costs: [uniform, "linear:1,1"]
+      durations: [[1], [1, 2, 4]]         # {1} is one-at-a-time; more values allow overlap
+      policies: [lru, fifo]
+      methods: [local_search]             # random_search, cruel, local_search
+      budgets: [3600]                     # objective evaluations per search
+      seeds: [0]                          # search seeds; each is a separate cell
+      restarts: 3                         # local search restarts
+      search_seeds: 10                    # policy seeds per evaluation (randomised policies)
+      final_seeds: 1000                   # fresh seeds to re-score the best sequence
+      workers: 0                          # processes; 0 means every core
+
+E2 is the grid with local search; E3 runs every method at budgets from 1e2 to 1e5 on a few
+instances. E7 compares each E2 cell with durations {1} against {1, 2, 4}, so it reuses E2's
+rows instead of searching again: its `run:` names E2's results file.
+
+Rows follow analysis/plots.py: `ratio` is the best ratio found, `evaluations` is the budget
+the search was given, `overlap` is whether any duration exceeds 1. For a randomised policy
+`ratio` is re-scored on `final_seeds` fresh seeds (plan §6.2) and `search_ratio` is what the
+search saw. Every row also carries the instance, the sequence with its timing, both costs and
+the git commit (plan §3.3), so E4 can take the worst sequences from it.
+
+cruel reads the cache, so it is skipped for randomised policies (the oblivious rule). It
+spends one evaluation whatever the budget, so in E3 it is a flat baseline.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from prefixadv.adversary.cruel import Cruel
+from prefixadv.adversary.local_search import LocalSearch
+from prefixadv.adversary.objective import FINAL_SEEDS, Objective
+from prefixadv.adversary.random_search import RandomSearch
+from prefixadv.model import CostModel, Instance, Universe
+from prefixadv.policies.base import available, make_policy
+
+if TYPE_CHECKING:
+    from prefixadv.experiments import Config
+
+METHODS = ("random_search", "cruel", "local_search")
+CAPACITY_KEYWORDS = ("min", "mid", "max", "all")
+
+
+@dataclass(frozen=True)
+class Cell:
+    sessions: int
+    depth: int
+    shared: int
+    capacity: int
+    length: int
+    cost: str
+    durations: tuple[int, ...]
+    policy: str
+    method: str
+    budget: int
+    seed: int
+
+
+def capacities(universe: Universe, depth: int, shared: int, spec: list[Any]) -> list[int]:
+    """Cache sizes for one universe: plan §6.1 runs K from D + s (one request fits) to one less
+    than the universe (something must be evicted). Keywords pick the min, middle or max of
+    that range, or all of it; ints are taken as given if they are in range."""
+    lo, hi = depth + shared, len(universe) - 1
+    if lo > hi:
+        raise ValueError(f"universe of {len(universe)} blocks has no K in [{lo}, {hi}]")
+    out: set[int] = set()
+    for item in spec:
+        if item == "all":
+            out.update(range(lo, hi + 1))
+        elif item == "min":
+            out.add(lo)
+        elif item == "mid":
+            out.add((lo + hi) // 2)
+        elif item == "max":
+            out.add(hi)
+        elif isinstance(item, int) and not isinstance(item, bool):
+            if not lo <= item <= hi:
+                raise ValueError(f"capacity {item} is outside [{lo}, {hi}] for this universe")
+            out.add(item)
+        else:
+            raise ValueError(f"capacity {item!r}: expected an int or one of {CAPACITY_KEYWORDS}")
+    return sorted(out)
+
+
+def cells(run: dict[str, Any]) -> list[Cell]:
+    """Every cell of the grid, in a fixed order. Combinations that are invalid by rule (cruel
+    on a randomised policy) are left out."""
+    def need(key: str) -> list[Any]:
+        value = run.get(key)
+        if not isinstance(value, list) or not value:
+            raise ValueError(f"run: {key!r} must be a non-empty list")
+        return value
+
+    policies, methods = need("policies"), need("methods")
+    for p in policies:
+        if p not in available():
+            raise ValueError(f"run: unknown policy {p!r}; known: {', '.join(available())}")
+    for m in methods:
+        if m not in METHODS:
+            raise ValueError(f"run: unknown method {m!r}; expected one of {METHODS}")
+    for c in need("costs"):
+        CostModel.parse(c)
+    randomised = {p for p in policies if make_policy(p).randomized}
+
+    out = []
+    for sessions, depth, shared in need("universes"):
+        uni = Universe.chains(sessions, depth, shared)
+        for k in capacities(uni, depth, shared, need("capacities")):
+            for n in need("lengths"):
+                for cost in need("costs"):
+                    for durs in need("durations"):
+                        for policy in policies:
+                            for method in methods:
+                                if method == "cruel" and policy in randomised:
+                                    continue
+                                for budget in need("budgets"):
+                                    for seed in run.get("seeds", [0]):
+                                        out.append(Cell(
+                                            sessions, depth, shared, k, n, cost,
+                                            tuple(sorted(set(durs))), policy, method,
+                                            budget, seed,
+                                        ))  # fmt: skip
+    return out
+
+
+def _method(cell: Cell, run: dict[str, Any]) -> Any:
+    search_seeds = run.get("search_seeds", 10)
+    if cell.method == "random_search":
+        return RandomSearch(keep=1, seeds=search_seeds)
+    if cell.method == "cruel":
+        return Cruel()
+    return LocalSearch(restarts=run.get("restarts", 3), seeds=search_seeds)
+
+
+def run_cell(cell: Cell, run: dict[str, Any], experiment: str, commit: str) -> dict | None:
+    """Search one cell and return its row, or None if no legal sequence was found."""
+    inst = Instance(
+        Universe.chains(cell.sessions, cell.depth, cell.shared),
+        cell.capacity,
+        CostModel.parse(cell.cost),
+    )
+    t0 = time.perf_counter()
+    finds = _method(cell, run).search(
+        cell.policy, inst, cell.length, cell.durations, cell.budget, cell.seed
+    )
+    if not finds:
+        return None
+    best = finds[0]
+    result = best.result
+    if result.seeds > 1 or make_policy(cell.policy).randomized:
+        result = Objective(cell.policy, inst).reevaluate(
+            best.seq, run.get("final_seeds", FINAL_SEEDS)
+        )
+    return {
+        "experiment": experiment,
+        "policy": cell.policy,
+        "method": cell.method,
+        "length": cell.length,
+        "capacity": cell.capacity,
+        "evaluations": cell.budget,
+        "overlap": max(cell.durations) > 1,
+        "ratio": float(result.ratio),
+        "ratio_exact": str(result.ratio),
+        "gap": result.gap,
+        "seed": cell.seed,
+        "search_ratio": float(best.result.ratio),
+        "found_at": best.evaluations,
+        "policy_cost": result.policy_cost,
+        "opt_cost": result.opt_cost,
+        "policy_seeds": result.seeds,
+        "ci95": result.ci95,
+        "sessions": cell.sessions,
+        "depth": cell.depth,
+        "shared": cell.shared,
+        "universe_size": len(inst.universe),
+        "capacity_share": round(cell.capacity / len(inst.universe), 1),
+        "cost": cell.cost,
+        "durations": list(cell.durations),
+        "reuse": inst.reuse,
+        "sequence": [[list(r.blocks), r.start, r.end] for r in best.seq],
+        "seconds": round(time.perf_counter() - t0, 3),
+        "commit": commit,
+    }
+
+
+def git_commit() -> str:
+    """The current commit, marked +dirty when the working tree has uncommitted changes."""
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()  # fmt: skip
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+    return head + ("+dirty" if dirty else "")
+
+
+def _row_key(row: dict) -> tuple:
+    """The cell a results row came from."""
+    return (row["sessions"], row["depth"], row["shared"], row["capacity"], row["length"],
+            row["cost"], tuple(row["durations"]), row["policy"], row["method"],
+            row["evaluations"], row["seed"])  # fmt: skip
+
+
+def _cell_key(c: Cell) -> tuple:
+    return (c.sessions, c.depth, c.shared, c.capacity, c.length, c.cost, c.durations,
+            c.policy, c.method, c.budget, c.seed)  # fmt: skip
+
+
+def run_grid(run: dict[str, Any], experiment: str, results: Path) -> list[dict]:
+    """Run every cell, in parallel, and write the rows to `results` in cell order.
+
+    Rows are also appended to `<results>.partial` as they finish. If a run stops part-way,
+    the next run resumes: cells that already have a row in the partial file are not run
+    again (each row keeps the commit it was made at). Set `resume: false` in `run` to start
+    over."""
+    todo = cells(run)
+    commit = git_commit()
+    workers = run.get("workers", 0) or os.cpu_count() or 1
+    results.parent.mkdir(parents=True, exist_ok=True)
+    partial = results.with_name(results.name + ".partial")
+    rows: dict[int, dict] = {}
+    if run.get("resume", True) and partial.exists():
+        index = {_cell_key(c): i for i, c in enumerate(todo)}
+        for line in partial.read_text().splitlines():
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue  # a line cut off when the run stopped
+            i = index.get(_row_key(row))
+            if i is not None and row.get("experiment") == experiment:
+                rows[i] = row
+        if rows:
+            print(f"resuming: {len(rows)} of {len(todo)} cells already done", file=sys.stderr)
+    pending = [i for i in range(len(todo)) if i not in rows]
+    skipped = 0
+    t0 = time.perf_counter()
+    with partial.open("w") as log:
+        for i in sorted(rows):
+            log.write(json.dumps(rows[i]) + "\n")  # rewrite cleanly, without a cut-off line
+        log.flush()
+        if workers == 1:
+            done = ((i, run_cell(todo[i], run, experiment, commit)) for i in pending)
+            for count, (i, row) in enumerate(done, start=1):
+                skipped += _keep(rows, i, row, log)
+                _progress(count, len(pending), t0)
+        else:
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                # Longest cells first (large universes, long sequences), so the run does not
+                # end with a few slow cells on otherwise idle cores. Rows keep cell order.
+                order = sorted(pending, key=lambda i: -_weight(todo[i]))
+                futures = {
+                    pool.submit(run_cell, todo[i], run, experiment, commit): i for i in order
+                }
+                for count, fut in enumerate(as_completed(futures), start=1):
+                    skipped += _keep(rows, futures[fut], fut.result(), log)
+                    _progress(count, len(pending), t0)
+    ordered = [rows[i] for i in sorted(rows)]
+    results.write_text("".join(json.dumps(r) + "\n" for r in ordered))
+    partial.unlink()
+    if skipped:
+        print(f"{skipped} cells found no legal sequence and wrote no row", file=sys.stderr)
+    return ordered
+
+
+def _weight(cell: Cell) -> int:
+    """A rough cost estimate for ordering: OPT dominates and grows with the universe and the
+    sequence length."""
+    return (cell.sessions * cell.depth + cell.shared) * cell.length * cell.budget
+
+
+def _keep(rows: dict[int, dict], i: int, row: dict | None, log: Any) -> int:
+    if row is None:
+        return 1
+    rows[i] = row
+    log.write(json.dumps(row) + "\n")
+    log.flush()
+    return 0
+
+
+def _progress(done: int, total: int, t0: float) -> None:
+    if done == total or done % max(1, total // 20) == 0:
+        elapsed = time.perf_counter() - t0
+        eta = elapsed / done * (total - done)
+        print(f"  {done}/{total} cells, {elapsed:.0f}s elapsed, ~{eta:.0f}s left",
+              file=sys.stderr, flush=True)  # fmt: skip
+
+
+def run_config(config: Config) -> None:
+    """E2 and E3: run the grid that `config.run` describes."""
+    run_grid(config.run, config.experiment, config.results)
+
+
+def run_e7(config: Config) -> None:
+    """E7 reuses E2's rows (plan §8: every E2 cell with durations {1} and with {1, 2, 4}),
+    relabelled as E7. `run: {from: <E2 results file>}`."""
+    source = config.run.get("from")
+    if not source:
+        raise ValueError("E7: run.from must name E2's results file")
+    path = Path(source)
+    if not path.exists():
+        raise ValueError(f"E7: {path} not found; run E2 first")
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    rows = [{**r, "experiment": "E7"} for r in rows if r.get("experiment") == "E2"]
+    if not {r["overlap"] for r in rows} >= {False, True}:
+        raise ValueError(f"E7: {path} needs E2 rows both with and without overlap")
+    config.results.parent.mkdir(parents=True, exist_ok=True)
+    config.results.write_text("".join(json.dumps(r) + "\n" for r in rows))
+

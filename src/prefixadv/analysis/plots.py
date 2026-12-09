@@ -138,6 +138,13 @@ def ratio_vs_capacity(rows: Iterable[Row], where: Where | None = None) -> Figure
                   "Best ratio against cache size", "cache size (blocks)", "best ratio")
 
 
+def ratio_vs_capacity_share(rows: Iterable[Row], where: Where | None = None) -> Figure:
+    """Best ratio against cache size as a share of the universe (`capacity_share`, K / |U|
+    rounded to 0.1), so universes of different sizes line up on one axis."""
+    return _lines(best(rows, "capacity_share", ("policy",), where),
+                  "Best ratio against cache size", "cache size / universe size", "best ratio")
+
+
 def ratio_vs_evaluations(rows: Iterable[Row], where: Where | None = None) -> Figure:
     return _lines(best(rows, "evaluations", ("method",), where),
                   "Best ratio against evaluations", "objective evaluations", "best ratio",
@@ -155,7 +162,7 @@ def ratio_by_overlap(rows: Iterable[Row], where: Where | None = None) -> Figure:
         heights = [got.get(p, math.nan) for p in policies]
         offsets = [j + (i - 0.5) * width for j in range(len(policies))]
         ax.bar(offsets, heights, width, label="overlap" if overlap else "no overlap")
-    ax.set_xticks(range(len(policies)), policies)
+    ax.set_xticks(range(len(policies)), policies, rotation=20, ha="right")  # long names overlap
     ax.legend(fontsize="small")
     return fig
 
@@ -301,7 +308,8 @@ def saving_vs_lru_grid(rows: Iterable[Row], where: Where | None = None) -> Figur
 
 PLOTS: dict[str, Callable[..., Figure]] = {
     f.__name__: f
-    for f in (ratio_vs_length, ratio_vs_capacity, ratio_vs_evaluations, ratio_by_overlap,
+    for f in (ratio_vs_length, ratio_vs_capacity, ratio_vs_capacity_share,
+              ratio_vs_evaluations, ratio_by_overlap,
               saving_vs_capacity, saving_vs_capacity_per_trace, saving_vs_multiple,
               saving_grid, saving_vs_lru_grid)
 }
