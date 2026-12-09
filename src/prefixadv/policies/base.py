@@ -67,8 +67,16 @@ def available() -> list[str]:
     return sorted(_REGISTRY)
 
 
+_builtins_loaded = False
+
+
 def _load_builtin_policies() -> None:
-    """Import every module in prefixadv.policies so their @register calls run."""
+    """Import every module in prefixadv.policies so their @register calls run. Only the first
+    call scans the package: the scan reads the disk, and searches call make_policy once per
+    evaluation."""
+    global _builtins_loaded
+    if _builtins_loaded:
+        return
     import importlib
     import pkgutil
 
@@ -77,3 +85,4 @@ def _load_builtin_policies() -> None:
     for mod in pkgutil.iter_modules(pkg.__path__):
         if mod.name != "base":
             importlib.import_module(f"prefixadv.policies.{mod.name}")
+    _builtins_loaded = True
