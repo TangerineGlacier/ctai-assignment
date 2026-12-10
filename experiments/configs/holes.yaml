@@ -1,0 +1,30 @@
+# Stretch B, holes (plan §2.7): the E2 grid with immediate reuse, on a prefix-closed cache and
+# with holes (any unpinned block may be evicted, and a request hits every resident block of its
+# path). Policies: E2's six and suffix_lru, the suffix-preserving target. The prefix-closed rows
+# of E2's six policies repeat E2's cells with the same search and seeds. Delayed reuse is not
+# run with holes (rule 14).
+experiment: holes
+results: experiments/results/holes.jsonl
+figures:
+  - kind: ratio_by_holes
+    output: experiments/figures/holes_ratio.pdf
+  - kind: ratio_vs_length
+    output: experiments/figures/holes_length.pdf
+    where: {holes: true, overlap: false}
+run:
+  universes: [[2, 2, 0], [2, 2, 2], [2, 4, 0], [2, 4, 2], [2, 8, 0], [2, 8, 2],
+              [3, 2, 0], [3, 2, 2], [3, 4, 0], [3, 4, 2], [3, 8, 0], [3, 8, 2],
+              [4, 2, 0], [4, 2, 2], [4, 4, 0], [4, 4, 2], [4, 8, 0], [4, 8, 2]]
+  capacities: [min, mid, max]
+  lengths: [10, 20, 40]
+  costs: [uniform, "linear:1,1"]
+  durations: [[1], [1, 2, 4]]
+  holes: [false, true]
+  policies: [lru, suffix_lru, fifo, lfu, cost_aware, random_leaf, random]
+  methods: [local_search]
+  budgets: [3600]
+  seeds: [0]
+  restarts: 3
+  search_seeds: 10
+  final_seeds: 1000
+  workers: 0

@@ -40,6 +40,7 @@ def build() -> str:
         read("report/v2_traces.md"),
         read("report/adversaries_e2_e3_e7.md"),
         read("m4_findings.md"),
+        read("report/stretch_b.md"),
         "# Limitations\n" + limits,
     ]
     head = (

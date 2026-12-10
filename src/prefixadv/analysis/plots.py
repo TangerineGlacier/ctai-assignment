@@ -248,6 +248,14 @@ def ratio_by_reuse(rows: Iterable[Row], where: Where | None = None) -> Figure:
                         "Best ratio with immediate and delayed reuse", where)  # fmt: skip
 
 
+def ratio_by_holes(rows: Iterable[Row], where: Where | None = None) -> Figure:
+    """Grouped bars: best ratio per policy on a prefix-closed cache and with holes (stretch B).
+    Rows written before the holes axis count as prefix-closed."""
+    rows = [{**r, "holes": r.get("holes", False)} for r in rows]
+    return _policy_bars(rows, "holes", ((False, "prefix-closed"), (True, "holes")),
+                        "Best ratio on a prefix-closed cache and with holes", where)  # fmt: skip
+
+
 def saving_vs_capacity(
     rows: Iterable[Row], where: Where | None = None, per_trace: bool = False
 ) -> Figure:
@@ -391,6 +399,7 @@ PLOTS: dict[str, Callable[..., Figure]] = {
     f.__name__: f
     for f in (ratio_vs_length, ratio_vs_capacity, ratio_vs_capacity_share,
               ratio_vs_evaluations, ratio_vs_evaluations_grid, ratio_by_overlap, ratio_by_reuse,
+              ratio_by_holes,
               saving_vs_capacity, saving_vs_capacity_per_trace, saving_vs_multiple,
               saving_grid, saving_vs_lru_grid)
 }

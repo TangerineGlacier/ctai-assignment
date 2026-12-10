@@ -8,7 +8,7 @@ The exact offline optimum (plan §5) for version 1 (immediate reuse), with and w
 
 | method | what it is | use it for |
 |---|---|---|
-| `auto` | `dp` on universes of at most 24 blocks, `gap` above | the default anywhere outside a tight loop; the CLI's default |
+| `auto` | `dp` on universes of at most 24 blocks, `gap` above; always `gap` with holes (an LP there) | the default anywhere outside a tight loop; the CLI's default |
 | `dp` | state-space DP over cache contents (`dp.py`, with an incremental `step()`) | search loops on small instances: 11,000 solves/s at 3×4 |
 | `gap` | integer program, one 0/1 variable per gap between two uses of a block (`gap.py`) | the exact solver for anything past about 24 blocks |
 | `opt_bounds()` | LP relaxation of the gap program plus a greedy rounding: `lower <= OPT <= upper` | real trace slices and anything too big to solve exactly; exact when the bounds meet |

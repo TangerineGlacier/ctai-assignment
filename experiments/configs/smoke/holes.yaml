@@ -1,0 +1,25 @@
+# Smoke test for the stretch B holes grid: a tiny grid that runs in about a minute. Results and
+# figures go under experiments/results/smoke/, which git ignores.
+experiment: holes
+results: experiments/results/smoke/holes.jsonl
+figures:
+  - kind: ratio_by_holes
+    output: experiments/results/smoke/holes_ratio.pdf
+  - kind: ratio_vs_length
+    output: experiments/results/smoke/holes_length.pdf
+    where: {holes: true, overlap: false}
+run:
+  universes: [[2, 2, 0], [3, 4, 0]]
+  capacities: [min, max]
+  lengths: [10, 20]
+  costs: [uniform, "linear:1,1"]
+  durations: [[1], [1, 2, 4]]
+  holes: [false, true]
+  policies: [lru, suffix_lru, lfu, random_leaf]
+  methods: [local_search]
+  budgets: [300]
+  seeds: [0]
+  restarts: 3
+  search_seeds: 4
+  final_seeds: 200
+  workers: 0

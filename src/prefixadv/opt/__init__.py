@@ -13,7 +13,11 @@ AUTO_DP_MAX_BLOCKS = 24  # above this the DP's frontier blows up and the gap ILP
 def pick_method(instance: Instance) -> str:
     """What "auto" runs: the DP on small universes (about 10,000 solves/s at 3x4, where the
     gap ILP's fixed HiGHS overhead caps it near 500/s), the gap ILP above
-    AUTO_DP_MAX_BLOCKS blocks (benchmarks/bench_fast_opt.py)."""
+    AUTO_DP_MAX_BLOCKS blocks (benchmarks/bench_fast_opt.py). With holes always the gap
+    method: it is then a linear program whose optimum is integral (theory §3.1), about 0.4 ms
+    per solve, while the DP's state becomes any set of at most K blocks (plan §5.7)."""
+    if instance.holes:
+        return "gap"
     return "dp" if len(instance.universe) <= AUTO_DP_MAX_BLOCKS else "gap"
 
 

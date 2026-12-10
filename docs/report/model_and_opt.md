@@ -42,7 +42,8 @@ it ends. A pending block takes one slot and is not a hit: a request that needs i
 it becomes ready at the earliest end among the requests computing it (rules 5′ and 10–14,
 `docs/delayed_reuse.md`).
 
-**Holes.** A variant without rule 2: any unpinned block may be evicted.
+**Holes.** A variant without rule 2: any unpinned block may be evicted (stretch B, results in the
+Stretch B chapter).
 
 **Relation to real engines** (source checked 8 Dec 2026, `docs/real_systems.md`). The leaf-only
 model with delayed reuse is a fair abstraction of SGLang, and the holes variant of vLLM, which

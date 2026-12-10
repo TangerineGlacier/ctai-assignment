@@ -47,7 +47,7 @@ plots.PLOTS.update(attacker.PLOTS)
 plots.PLOTS.update(hardened_eval.PLOTS)
 plots.PLOTS.update(p2_policies.PLOTS)
 
-EXPERIMENTS = tuple(f"E{i}" for i in range(1, 8))
+EXPERIMENTS = (*(f"E{i}" for i in range(1, 8)), "holes")  # holes: stretch B (plan §2.7)
 
 
 class ConfigError(ValueError):
@@ -96,7 +96,7 @@ def load_config(path: str | Path) -> Config:
         raise ConfigError(f"{path}: config must be a mapping")
     _keys(raw, {"experiment", "results", "figures"}, {"run"}, str(path))
     if raw["experiment"] not in EXPERIMENTS:
-        raise ConfigError(f"{path}: unknown experiment {raw['experiment']!r}; expected E1-E7")
+        raise ConfigError(f"{path}: unknown experiment {raw['experiment']!r}; expected E1-E7 or holes")
     figs = raw["figures"]
     if not isinstance(figs, list) or not 1 <= len(figs) <= 2:
         raise ConfigError(f"{path}: 'figures' must list one or two figures")
@@ -135,6 +135,7 @@ RUNNERS: dict[str, Callable[[Config], None]] = {
     "E5": _run_e5,
     "E6": hardened_eval.run_config,
     "E7": adversarial.run_e7,  # reuses E2's rows
+    "holes": adversarial.run_config,  # stretch B: the E2 grid with and without holes
 }
 
 
