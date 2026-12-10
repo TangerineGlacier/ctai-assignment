@@ -1,6 +1,6 @@
-# Adversarial search, E2, E3 and E7 (draft)
+# Adversarial search, E2, E3 and E7
 
-Draft for Sreevatsan, owned by Tejas. Started 9 Dec 2026. All sections are drafted: the method, the E2, E3 and E7 results (from the core run of 9 Dec), and the LRU lower-bound family.
+Started 9 Dec 2026. This chapter has the method, the E2, E3 and E7 results (from the core run of 9 Dec) and measurements on the LRU lower-bound family.
 
 ## Policies under test
 
@@ -14,7 +14,7 @@ We test six eviction policies. Each sees only the current set of evictable leave
 
 Where the plan gives no final tie-break (LFU and cost_aware), we fall back to the deeper block, then the smaller id. The randomised policies draw from a sorted candidate list with a seeded generator, so every run depends only on its seed.
 
-*(This section may belong with the model; move it as you see fit.)*
+A seventh policy, `hardened`, is introduced and tested in E6.
 
 ## Adversarial search
 
@@ -186,7 +186,7 @@ This matters for real engines: SGLang and vLLM publish a prefix only once its pr
 - OPT misses whole sessions as Belady does on pages: after m − 1 cold misses, it misses once every m − 1 requests. So cost_OPT = P + F·S with F = (m − 1) + ⌈(n − m + 1)/(m − 1)⌉.
 - Hence cost_LRU / cost_OPT → **m − 1 = (K − s)/D** as n grows, for any cost model c(d) = a + bd.
 
-These closed forms equal the simulator and the exact OPT solvers on all 180 cases we checked: m from 2 to 6, D ∈ {1, 2, 4}, s ∈ {0, 2}, n up to 8m, both cost models, universes up to 26 blocks (`scripts/lower_bound.py`, `tests/test_lower_bound.py`). The OPT count is the classical Belady count. We have not written a proof that it carries over to the prefix model, only this numerical check.
+These closed forms equal the simulator and the exact OPT solvers on all 180 cases we checked: m from 2 to 6, D ∈ {1, 2, 4}, s ∈ {0, 2}, n up to 8m, both cost models, universes up to 26 blocks (`scripts/lower_bound.py`, `tests/test_lower_bound.py`). The OPT count is the classical Belady count; Theorem 3 (theory chapter) proves that it carries over to the prefix-closed model.
 
 **Depth does not help the adversary here.** The ratio does not depend on D: a session of depth D behaves exactly like one page, and the bound is the paging bound in units of sessions. With D = 1 the family is the construction of [randomization] (paths that share a prefix and differ in their last block), and m − 1 = K − s is their leaf-LRU lower bound K − L + 1 with L = s + 1. Deeper sessions give the adversary a larger cache to work with but no larger ratio.
 
@@ -208,6 +208,7 @@ These closed forms equal the simulator and the exact OPT solvers on all 180 case
 
 ## Sources for the numbers
 
+- The E2, E3 and E7 result files are not in the checkout this report was built from (`experiments/results/` is not committed), so Tables B, C and E were not rechecked at assembly. The six worst ratios of Table B do match `experiments/handoff/e2_top50.jsonl`.
 - Table A: `python scripts/baseline_table.py` at commit 1c71ea5; seed 0.
 - Table E and the version 2 counts: `python -m prefixadv.experiments experiments/configs/e2.yaml --run` then `e7.yaml`, run 10 Dec 2026 at commit cd78033 (5,616 rows: the 3,744 version 1 cells again and 1,872 version 2 cells). The version 1 rows reproduce the 9 Dec run exactly: Table B and every sequence in `experiments/handoff/e2_top50.jsonl` are identical.
 - Table C and the E3 results: `python -m prefixadv.experiments experiments/configs/e3.yaml --run`, run 10 Dec 2026 at commit 298672d (1,936 rows, about 30 minutes on 15 cores).
@@ -216,7 +217,4 @@ These closed forms equal the simulator and the exact OPT solvers on all 180 case
 - Lower-bound family, Table D and its figure: `python scripts/lower_bound.py` (about 13 s), which first checks the closed forms against the exact solvers.
 - Timings used for the grid choice: local search on this machine (20 logical cores), measured 8–9 Dec.
 
-## References to add or check
-
-- [randomization] Wu, Silwal, Zhang, "Randomization Boosts KV Caching, Learning Balances Query Load: A Joint Perspective", ICLR 2026, arXiv 2601.18999. Already in the proposal's bibliography; Algorithm 1, Theorems 4, 6 and 8, and Appendix C.1 are the parts used here.
-- Fiat et al. 1991, the classical marking algorithm that RLT builds on. Cite only if the policy description mentions it.
+[randomization] is in the reference list at the end of the report.
