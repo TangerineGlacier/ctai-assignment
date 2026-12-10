@@ -222,3 +222,27 @@ def test_saving_vs_lru_grid_plots_percentage_points_against_lru() -> None:
     assert got["fifo"][1] == pytest.approx([-2, -2, -2])
     with pytest.raises(ValueError, match="LRU"):
         plots.saving_vs_lru_grid([r for r in _grid_rows() if r["policy"] != "lru"])
+
+
+def test_e3_grid_draws_mean_and_spread_per_instance_and_flat_baselines() -> None:
+    inst = {"sessions": 3, "depth": 4, "shared": 0, "capacity": 6, "length": 20,
+            "cost": "uniform"}  # fmt: skip
+    small = {**inst, "depth": 2, "capacity": 3, "length": 6}
+    rows = [
+        ratio_row(**inst, method="local_search", evaluations=100, ratio=1.2, seed=0),
+        ratio_row(**inst, method="local_search", evaluations=100, ratio=1.4, seed=1),
+        ratio_row(**inst, method="local_search", evaluations=1000, ratio=1.6, seed=0),
+        ratio_row(**inst, method="cruel", evaluations=1000, ratio=1.1),
+        ratio_row(**inst, method="local_search", evaluations=100, ratio=1.0, overlap=True),
+        ratio_row(**small, method="exhaustive", evaluations=10**6, ratio=1.5),
+        ratio_row(**small, method="local_search", evaluations=100, ratio=1.5),
+    ]
+    fig = plots.ratio_vs_evaluations_grid(rows)
+    visible = [ax for ax in fig.axes if ax.has_data()]
+    assert len(fig.axes) == 4 and len(visible) == 3  # 2 instances x 2 overlap settings
+    panel = next(ax for ax in fig.axes if ax.get_title() == "3x4, K=6, n=20, uniform")
+    got = {ln.get_label(): list(ln.get_ydata()) for ln in panel.get_lines()}
+    assert got["local_search"] == pytest.approx([1.3, 1.6])  # the mean over seeds
+    assert got["cruel"] == [1.1, 1.1]  # a horizontal line
+    small_panel = next(ax for ax in fig.axes if ax.get_title().startswith("3x2"))
+    assert {ln.get_label() for ln in small_panel.get_lines()} == {"exhaustive", "local_search"}

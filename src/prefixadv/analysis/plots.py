@@ -151,6 +151,70 @@ def ratio_vs_evaluations(rows: Iterable[Row], where: Where | None = None) -> Fig
                   logx=True)
 
 
+METHOD_ORDER = ("exhaustive", "local_search", "beam", "mcts", "random_search", "cruel")
+FLAT_METHODS = ("exhaustive", "cruel")  # run once per instance: drawn as horizontal lines
+
+
+def ratio_vs_evaluations_grid(rows: Iterable[Row], where: Where | None = None) -> Figure:
+    """E3: one panel per instance (columns) and overlap setting (rows). Each search method is
+    a line of the mean ratio over search seeds against the budget, with a band from the worst
+    to the best seed (plan §8: mean and spread). exhaustive and cruel run once per instance,
+    so they are horizontal lines: exhaustive is the true maximum, the ceiling."""
+    picked = select(rows, where)
+    if not picked:
+        raise ValueError(f"no rows match {dict(where or {})}")
+    inst_fields = ("sessions", "depth", "shared", "capacity", "length", "cost")
+    instances = sorted({tuple(r[f] for f in inst_fields) for r in picked})
+    overlaps = sorted({r["overlap"] for r in picked})
+    methods = [m for m in METHOD_ORDER if any(r["method"] == m for r in picked)]
+    methods += sorted({r["method"] for r in picked} - set(methods))
+    colours = {m: f"C{i}" for i, m in enumerate(methods)}
+
+    fig = Figure(figsize=(3.6 * len(instances), 2.7 * len(overlaps) + 0.9), layout="constrained")
+    FigureCanvasAgg(fig)
+    axes = fig.subplots(len(overlaps), len(instances), squeeze=False, sharex=True)
+    for i, overlap in enumerate(overlaps):
+        for j, inst in enumerate(instances):
+            ax = axes[i][j]
+            mine = [r for r in picked if r["overlap"] == overlap
+                    and tuple(r[f] for f in inst_fields) == inst]  # fmt: skip
+            for m in methods:
+                got = [r for r in mine if r["method"] == m]
+                if not got:
+                    continue
+                if m in FLAT_METHODS:
+                    ax.axhline(max(r["ratio"] for r in got), color=colours[m], linestyle="--",
+                               linewidth=1.3, label=m)  # fmt: skip
+                    continue
+                by_budget: dict[Any, list[float]] = defaultdict(list)
+                for r in got:
+                    by_budget[r["evaluations"]].append(float(r["ratio"]))
+                xs = sorted(by_budget)
+                ax.plot(xs, [fmean(by_budget[x]) for x in xs], marker="o", markersize=4,
+                        color=colours[m], label=m)  # fmt: skip
+                ax.fill_between(xs, [min(by_budget[x]) for x in xs],
+                                [max(by_budget[x]) for x in xs], color=colours[m],
+                                alpha=0.15, linewidth=0)  # fmt: skip
+            m_, d_, s_, k_, n_, cost = inst
+            shape = f"{m_}x{d_}" + (f"+{s_}" if s_ else "")
+            ax.set_title(f"{shape}, K={k_}, n={n_}, {cost}" + (", overlap" if overlap else ""),
+                         fontsize="medium")  # fmt: skip
+            ax.set_xscale("log")
+            ax.grid(True, alpha=0.25)
+            ax.tick_params(labelsize="small")
+    fig.supxlabel("objective evaluations (budget)", fontsize="medium")
+    fig.supylabel("ratio found (mean over seeds; band: worst to best)", fontsize="medium")
+    handles: dict[str, Any] = {}
+    for row in axes:
+        for ax in row:
+            for h, label in zip(*ax.get_legend_handles_labels(), strict=True):
+                handles.setdefault(label, h)
+    order = [m for m in methods if m in handles]
+    fig.legend([handles[m] for m in order], order, loc="outside upper center",
+               ncol=len(order), frameon=False, fontsize="small")  # fmt: skip
+    return fig
+
+
 def _policy_bars(
     rows: Iterable[Row], field: str, groups: Sequence[tuple[Any, str]], title: str,
     where: Where | None,
@@ -326,7 +390,7 @@ def saving_vs_lru_grid(rows: Iterable[Row], where: Where | None = None) -> Figur
 PLOTS: dict[str, Callable[..., Figure]] = {
     f.__name__: f
     for f in (ratio_vs_length, ratio_vs_capacity, ratio_vs_capacity_share,
-              ratio_vs_evaluations, ratio_by_overlap, ratio_by_reuse,
+              ratio_vs_evaluations, ratio_vs_evaluations_grid, ratio_by_overlap, ratio_by_reuse,
               saving_vs_capacity, saving_vs_capacity_per_trace, saving_vs_multiple,
               saving_grid, saving_vs_lru_grid)
 }
