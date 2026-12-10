@@ -15,13 +15,15 @@ this budget is at least as large.
 from __future__ import annotations
 
 import argparse
+import random
 import statistics
 import sys
 import time
 from typing import Any
 
+from prefixadv.adversary.base import alphabet, build, random_legal
 from prefixadv.adversary.local_search import LocalSearch
-from prefixadv.adversary.random_search import RandomSearch
+from prefixadv.adversary.objective import Objective
 from prefixadv.model import CostModel, Instance, Universe
 
 INSTANCE = Instance(Universe.chains(3, 4), 6, CostModel())
@@ -36,14 +38,23 @@ PLAN = {  # length: (random mean of 200, random worst of 200, local search 3 x 1
 def table(
     lengths: tuple[int, ...] = LENGTHS, samples: int = 200, budget: int = 3600, seed: int = 0
 ) -> list[dict[str, Any]]:
+    uni = INSTANCE.universe
+    moves = alphabet(uni, [1])
     rows = []
     for n in lengths:
-        rand = RandomSearch(keep=samples).search("lru", INSTANCE, n, [1], samples, seed)
+        # Every draw counts, repeats included, as in the plan's mean of 200. The draws match
+        # random_search's at the same seed, which skips repeats instead.
+        rng, objective = random.Random(seed), Objective("lru", INSTANCE)
+        rand = []
+        for _ in range(samples):
+            picked = random_legal(rng, uni, moves, n, INSTANCE.capacity)
+            assert picked is not None  # every duration is 1, so every move is legal
+            rand.append(float(objective(build(uni, picked)).ratio))
         local = LocalSearch(restarts=3).search("lru", INSTANCE, n, [1], budget, seed)
         rows.append({
             "length": n,
-            "random_mean": statistics.mean(float(f.result.ratio) for f in rand),
-            "random_worst": float(rand[0].result.ratio),
+            "random_mean": statistics.mean(rand),
+            "random_worst": max(rand),
             "local_search": float(local[0].result.ratio),
             "samples": len(rand),
         })  # fmt: skip

@@ -10,7 +10,7 @@ is one cell: one search for one policy on one instance. A cell writes one result
       costs: [uniform, "linear:1,1"]
       durations: [[1], [1, 2, 4]]         # {1} is one-at-a-time; more values allow overlap
       policies: [lru, fifo]
-      methods: [local_search]             # random_search, cruel, local_search
+      methods: [local_search]             # random_search, cruel, local_search, beam, mcts
       budgets: [3600]                     # objective evaluations per search
       seeds: [0]                          # search seeds; each is a separate cell
       restarts: 3                         # local search restarts
@@ -44,8 +44,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from prefixadv.adversary.beam import Beam
 from prefixadv.adversary.cruel import Cruel
 from prefixadv.adversary.local_search import LocalSearch
+from prefixadv.adversary.mcts import MCTS
 from prefixadv.adversary.objective import FINAL_SEEDS, Objective
 from prefixadv.adversary.random_search import RandomSearch
 from prefixadv.model import CostModel, Instance, Universe
@@ -54,7 +56,7 @@ from prefixadv.policies.base import available, make_policy
 if TYPE_CHECKING:
     from prefixadv.experiments import Config
 
-METHODS = ("random_search", "cruel", "local_search")
+METHODS = ("random_search", "cruel", "local_search", "beam", "mcts")
 CAPACITY_KEYWORDS = ("min", "mid", "max", "all")
 
 
@@ -140,12 +142,26 @@ def cells(run: dict[str, Any]) -> list[Cell]:
     return out
 
 
+def settings(run: dict[str, Any]) -> dict[str, int]:
+    """The `run:` options that change a cell's result without being part of the cell. A row
+    records them, and a resumed run keeps only rows made with the same values."""
+    return {
+        "restarts": run.get("restarts", 3),
+        "search_seeds": run.get("search_seeds", 10),
+        "final_seeds": run.get("final_seeds", FINAL_SEEDS),
+    }
+
+
 def _method(cell: Cell, run: dict[str, Any]) -> Any:
     search_seeds = run.get("search_seeds", 10)
     if cell.method == "random_search":
         return RandomSearch(keep=1, seeds=search_seeds)
     if cell.method == "cruel":
         return Cruel()
+    if cell.method == "beam":
+        return Beam(keep=1, seeds=search_seeds)
+    if cell.method == "mcts":
+        return MCTS(keep=1, seeds=search_seeds)
     return LocalSearch(restarts=run.get("restarts", 3), seeds=search_seeds)
 
 
@@ -195,6 +211,7 @@ def run_cell(cell: Cell, run: dict[str, Any], experiment: str, commit: str) -> d
         "durations": list(cell.durations),
         "reuse": inst.reuse,
         "sequence": [[list(r.blocks), r.start, r.end] for r in best.seq],
+        "settings": settings(run),
         "seconds": round(time.perf_counter() - t0, 3),
         "commit": commit,
     }
@@ -232,8 +249,8 @@ def run_grid(run: dict[str, Any], experiment: str, results: Path) -> list[dict]:
 
     Rows are also appended to `<results>.partial` as they finish. If a run stops part-way,
     the next run resumes: cells that already have a row in the partial file are not run
-    again (each row keeps the commit it was made at). Set `resume: false` in `run` to start
-    over."""
+    again (each row keeps the commit it was made at). Rows made with other search settings
+    (`settings`) are run again. Set `resume: false` in `run` to start over."""
     todo = cells(run)
     commit = git_commit()
     workers = run.get("workers", 0) or os.cpu_count() or 1
@@ -242,6 +259,7 @@ def run_grid(run: dict[str, Any], experiment: str, results: Path) -> list[dict]:
     rows: dict[int, dict] = {}
     if run.get("resume", True) and partial.exists():
         index = {_cell_key(c): i for i, c in enumerate(todo)}
+        current = settings(run)
         for line in partial.read_text().splitlines():
             if not line.strip():
                 continue
@@ -250,7 +268,8 @@ def run_grid(run: dict[str, Any], experiment: str, results: Path) -> list[dict]:
             except json.JSONDecodeError:
                 continue  # a line cut off when the run stopped
             i = index.get(_row_key(row))
-            if i is not None and row.get("experiment") == experiment:
+            if (i is not None and row.get("experiment") == experiment
+                    and row.get("settings") == current):
                 rows[i] = row
         if rows:
             print(f"resuming: {len(rows)} of {len(todo)} cells already done", file=sys.stderr)
