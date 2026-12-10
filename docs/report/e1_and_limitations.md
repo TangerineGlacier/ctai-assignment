@@ -37,6 +37,21 @@ The PrefixSim numbers come from the benchmark runs of 23 Nov 2026.
 
 **Why the simulators differ.** Ten hand-built sequences replayed in both simulators isolate six modelling differences. D1: we serve a request at its start, PrefixSim at its completion, one request at a time with no time model. D2: we count only the leading run of cached blocks as hits, PrefixSim counts every cached block, even after a miss. D3: we evict only leaves, so the cache stays prefix-closed, whereas PrefixSim may evict any block. D4: we pin every block of every running request, PrefixSim only the arriving request's blocks while it is added. D5 concerns requests larger than the cache. Our simulator admits the blocks that fit and counts the overflowed blocks as misses; PrefixSim skips such a request entirely and leaves it out of every count, so the two hit ratios average over different sets of requests. In the slice comparison this happens only on chutes at 0.5x, where PrefixSim skipped 49 requests on chutes[:2000] and 100 on chutes[:5000]. D6: our recency stamp is the request's start, PrefixSim's is its completion, applied deepest block first. For sequential requests without memory pressure the two LRUs agree exactly, and every gap above traces back to these six differences.
 
+**A second duration model.** The plan's risk table asks for E1 under two duration models, because Bailian's end times are estimated. We reran the four Bailian slices of our simulator's E1 run (the six policies at 0.5x to 8x) with 10 ms per output token instead of 30 ms (`experiments/configs/e1_tpt10.yaml`). Shorter requests overlap less, so each slice's peak pinned count, and with it every capacity, falls to 45% to 55% of its 30 ms value (traceA: 13,334 to 7,276 blocks at 1x). LRU's compute saving at each multiple:
+
+| slice | 0.5x | 1x | 2x | 4x | 8x |
+|---|---|---|---|---|---|
+| traceA, 30 ms | 0.171 | 0.199 | 0.271 | 0.379 | 0.439 |
+| traceA, 10 ms | 0.163 | 0.179 | 0.210 | 0.285 | 0.392 |
+| traceB, 30 ms | 0.351 | 0.414 | 0.474 | 0.510 | 0.526 |
+| traceB, 10 ms | 0.335 | 0.374 | 0.427 | 0.472 | 0.505 |
+| thinking, 30 ms | 0.301 | 0.446 | 0.471 | 0.481 | 0.484 |
+| thinking, 10 ms | 0.193 | 0.355 | 0.432 | 0.465 | 0.479 |
+| coder, 30 ms | 0.214 | 0.373 | 0.449 | 0.503 | 0.531 |
+| coder, 10 ms | 0.138 | 0.320 | 0.390 | 0.444 | 0.500 |
+
+Savings at a given multiple are lower at 10 ms because the cache is smaller in blocks. At similar absolute sizes they are close (traceA: 0.199 at 13,334 blocks under 30 ms, 0.210 at 14,552 under 10 ms). The comparison between policies holds: FIFO stays within 0.003 of LRU, LFU is best on traceB at every multiple (at 8x under 30 ms all six policies are within 0.003 of each other), and on traceA LFU's lead over LRU at small caches ends between 13k and 29k blocks under both models. So the duration model moves the 1x point, as expected, but not the shape of the curves or the ranking. A rerun of the 30 ms slices on the current code reproduced all 120 values in `e1.jsonl`.
+
 **Reproduction.** After `make setup` (docs/setup.md), the E1 configuration runs with `python -m prefixadv.experiments experiments/configs/e1.yaml --run` and produces the figure below. The numbers quoted above come instead from the full-trace grid and slice benchmarks, produced by `scripts/e1_prefixsim.py` and `scripts/e1_slices.py` and plotted by `scripts/e1_compare_plots.py`.
 
 ![Compute saving against cache size per policy, E1 configuration](../../experiments/figures/e1_saving.pdf)
@@ -62,7 +77,7 @@ The PrefixSim numbers come from the benchmark runs of 23 Nov 2026.
 
 The slices are small, between 0.4% and 28% of each trace, and always the opening stretch, so they may not represent later traffic. The slice size is bounded by speed: in those runs our Python simulator managed only about 3,300 to 9,100 requests per minute depending on the trace, while PrefixSim was 8 to 45x faster on chutes and 70 to 300x on traceA. The grid is also incomplete. The 48 runs at 4,096 and 8,192 blocks on freeinference and chutes do not exist, because PrefixSim then loads the whole trace into memory and needs over 10 GB, so those panels start at 16k.
 
-Bailian has no end times, and the request durations we assume have a large effect. traceA's peak in-flight blocks are 17,260 at 10 ms per output token, 33,649 at 30 ms and 83,168 at 100 ms. Every Bailian capacity in E1 is therefore tied to the 30 ms value, and a different value would move the 1x point and the regime below it.
+Bailian has no end times, and the request durations we assume have a large effect. traceA's peak in-flight blocks are 17,260 at 10 ms per output token, 33,649 at 30 ms and 83,168 at 100 ms. E1's main run ties every Bailian capacity to the 30 ms value. A rerun at 10 ms (above) moves the 1x point to about half the blocks but leaves the shape of the curves and the policy ranking unchanged; we did not try values above 30 ms.
 
 The modelling differences D1 to D6 mean that the two simulators answer slightly different questions. Agreement from 1x upwards shows that they coincide where overlap and memory pressure play no role, not that either model is the right one for a serving engine. In the same spirit, Belady is the ceiling only within PrefixSim's model, where any block can be evicted and requests are served one at a time; we do not claim it bounds policies under our pinning and prefix-closure rules, and `docs/references_check.md` (note 9) gives the precise statement.
 
@@ -79,15 +94,15 @@ the cache.
 
 **Worst cases.** Apart from the exhaustive search on E3's smallest instance and the proved cycle
 family, every adversarial ratio is a lower bound found by a heuristic search on small universes
-(at most four sessions of depth 8), and more budget still raises them. E2 covers a core grid, not
-the plan's full one.
+(at most four sessions of depth 8), and more budget still raises them. E2's tables, E4, E6 and
+E7 use a core grid; the plan's full grid was run as a check (Table B′), and changes no conclusion.
 
 **Theory.** Hardness is shown for session-level eviction only; the block-level, prefix-closed case
 is open. The lower-bound family does not use depth: its ratio is the paging bound counted in
 sessions.
 
 **Realism and the hardened policy.** The E5 pattern tests have little or no power on much of the
-data, the attacker was tried on two traces and two policies, and the hardened policy was not tried
+data, the attacker was tried on five of the six traces and two policies, and the hardened policy was not tried
 under delayed reuse. The gaps of E4 to E6 are listed at the end of their chapter.
 
 # References

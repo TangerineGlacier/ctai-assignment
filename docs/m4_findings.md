@@ -259,6 +259,15 @@ less than they seem to:
   average 65% to 96% of K on freeinference and 79% to 93% on chutes (0.5x to 4x), so the condition that they not
   fit is easy to meet.
 
+**A second duration model.** The plan asks for results under two duration models where end times
+are estimated, as Bailian's are. The four Bailian slices were rerun at 10 ms per output token
+instead of 30 ms (`experiments/configs/e5_tpt10.yaml`). Capacities fall to 45% to 55% of their
+30 ms values, and nothing above changes. P1 still has no match at any capacity or window, and the
+judgeable windows are the same, since session switches do not depend on durations. P2 is identical
+(still zero on traceA, thinking and coder, undefined on traceB). The reuse half alone shifts with
+the capacity: traceA's 12 windows of 40 that reach 30% now fall at 4x rather than 2x, which is
+about the same number of blocks, and the largest whole-slice share is 14% (traceA at 4x).
+
 **Does LFU lose on the P2 matches?** LFU, hardened and LRU were simulated on both slices, and
 their misses read inside the matches and inside control windows: two-session runs that fit in K
 but do not match, disjoint from the matches. The sharpest sign is a *repeat miss*, a block missed
@@ -298,10 +307,11 @@ spread evenly over the slice; each request has the trace's median or longest len
 The damage is the increase in the other requests' cost (blocks recomputed) over the same run
 without the attacker, so 1.0 means their cost doubled.
 
-**Coverage.** Two traces: the first 500 requests of freeinference (9 users) and the first 2000 of
-traceA, the latter under two duration models (30 and 10 ticks per output token). Policies LRU and
-LFU, K at 1 and 2 times peak pinned. The grid stops at 32K attacker blocks and 90% of K pinned.
-The attacker was not run on chutes or the other Bailian traces, nor on FIFO or cost_aware.
+**Coverage.** The first 500 requests of freeinference (9 users) and the first 2000 of each Bailian
+trace (traceA, traceB, thinking, coder), every Bailian slice under two duration models (30 and 10
+ticks per output token). Policies LRU and LFU, K at 1 and 2 times peak pinned. The grid stops at
+32K attacker blocks and 90% of K pinned. The attacker was not run on chutes, nor on FIFO or
+cost_aware.
 
 **freeinference.** The least attacker effort on the grid that raised the others' cost by each
 amount. Eviction is in attacker blocks as a multiple of K, with the number of requests; pinning is
@@ -331,6 +341,34 @@ the share of K held.
 reached only there for eviction (at 16K attacker blocks) and for pinning at 2x with 30 ticks (75%
 pinned, both policies). This slice has few repeats to destroy: even if every victim block missed,
 the cost would rise by only 22% to 36%.
+
+**The other Bailian traces** (`experiments/configs/e5_attacker_bailian.yaml`). The largest increase
+on the grid, over both policies and both capacities:
+
+| slice | eviction, 30 ms | eviction, 10 ms | pinning, 30 ms | pinning, 10 ms | ceiling |
+|---|---|---|---|---|---|
+| traceB | 21.2% | 11.3% | 33.5% | 30.4% | 57% to 93% |
+| thinking | 33.3% | 27.5% | 71.2% | 71.8% | 41% to 100% |
+| coder | 23.8% | 16.4% | 55.9% | 57.8% | 45% to 77% |
+
+The ceiling is the increase if every victim block missed; it differs by policy, capacity and
+duration model.
+
+- Eviction pressure needs a flood. The 10% mark is reached at 4K attacker blocks at the earliest
+  (traceB, LRU, 2x, 30 ms), and otherwise at 8K to 32K, that is 8 to 32 times the cache in new
+  blocks. The 25% mark is reached only on thinking under LRU (at 1x with 30 ms, at 1x and 2x with 10 ms),
+  each time at 32K. 50% is never reached.
+  As on freeinference, LFU resists the flood better than LRU: its eviction damage is lower in 11
+  of the 12 settings.
+- Pinning does more, but needs a large share of K. The 10% mark takes 25% to 75% of K pinned (10%
+  once, on thinking at 1x and 10 ms). At 1x much of it is overflow again: when the mark is reached
+  there, up to 1,960 of the 2,000 victim starts exceed the capacity. At 2x the mark takes 37.5% to
+  62.5% of K, with at most 138 victim starts over capacity.
+- The shorter duration model lowers the eviction damage on all three traces; the pinning damage
+  is about the same (within 3 points).
+- The damage is far below freeinference's (up to 186% from eviction there), because there is
+  far less reuse to destroy: freeinference's ceiling is 13 to 30 (its victims' cost could rise
+  13- to 30-fold), against at most 1.0 on these slices.
 
 ## E6: the hardened policy
 
@@ -414,9 +452,8 @@ do not claim it is the best variant. E6 has no results under delayed reuse.
 
 Deviations:
 
-- E5 counts patterns under one duration model for Bailian (30 ticks per token); the plan asks for
-  two. freeinference is split by session, not by user id.
-- E5's attacker covers two traces and two policies at two capacities.
+- freeinference is split by session, not by user id.
+- E5's attacker covers five traces (not chutes) and two policies at two capacities.
 - E6 searches with one seed. Its grid leaves out the two-session universes (every policy has
   ratio 1 there) and takes LRU from the E2 run instead of repeating it.
 
@@ -424,26 +461,30 @@ Pending:
 
 - A pattern test whose windows grow with K, so that P1 has power at trace scale, and a null order
   for P2 that keeps sessions bursty.
-- The attacker on more traces and policies.
+- The attacker on chutes and on more policies.
 - Hardened under delayed reuse.
 
 ## Sources
 
-- Results: `experiments/results/e4.jsonl` (900 rows), `e5.jsonl` (240 rows), `e5_attacker.jsonl`
-  (420 rows), `e5_p2_policies.jsonl` (240 rows), `e6.jsonl` (144 rows), `e6_grid.jsonl` (864
+- Results: `experiments/results/e4.jsonl` (900 rows), `e5.jsonl` (240 rows), `e5_tpt10.jsonl`
+  (160 rows), `e5_attacker.jsonl` (420 rows), `e5_attacker_bailian.jsonl` (878 rows),
+  `e5_p2_policies.jsonl` (240 rows), `e6.jsonl` (144 rows), `e6_grid.jsonl` (864
   rows). The E6 files were first written from trees with uncommitted changes; a rerun from a clean
   checkout of `06c0259` gave the same rows apart from the commit stamp and timings, and replaced
-  them. `e5_attacker.jsonl` is the concatenation of three
-  runs, one per slice, kept in `experiments/results/parts/`.
+  them. `e5_attacker.jsonl` and `e5_attacker_bailian.jsonl` are concatenations of one run per
+  slice, in config order, kept in `experiments/results/parts/`. Slices are independent and the
+  rows carry no stamp, so this is the file a single run writes; a rerun of traceA on the current
+  code reproduced its 146 rows exactly.
 - Code: `analysis/patterns.py`, `adversary/amplify.py`, `analysis/trace_match.py`,
   `analysis/p2_policies.py`, `analysis/attacker.py`, `policies/hardened.py`,
   `analysis/hardened_eval.py` under `src/prefixadv/`.
-- Run each of `experiments/configs/{e4,e5,e5_p2_policies,e5_attacker,e6,e6_grid}.yaml` with
+- Run each of `experiments/configs/{e4,e5,e5_tpt10,e5_p2_policies,e5_attacker,e5_attacker_bailian,e6,e6_grid}.yaml` with
   `python -m prefixadv.experiments <config> --run`; without `--run` only the figures are redrawn.
   The E4 input, `experiments/handoff/e2_top50.jsonl`, is written by `scripts/e2_top_sequences.py`
   from `e2.jsonl`, and the annotated examples by `scripts/e4_examples.py`.
 - The positive controls, the round-robin check and the LFU sequence under "What it fixes" were
   computed with the code above, outside the experiment runners; they have no result file.
 - Figures in `experiments/figures/`: `e4_features.pdf`, `e4_amplification.pdf`, `e5_patterns.pdf`,
-  `e5_p2_policies.pdf`, `e5_attacker_requests.pdf`, `e5_attacker_pinned.pdf`, `e6_worst.pdf`, `e6_trace.pdf`, `e6_grid_length.pdf`, `e6_grid_capacity.pdf`.
+  `e5_tpt10_patterns.pdf`, `e5_p2_policies.pdf`, `e5_attacker_requests.pdf`, `e5_attacker_pinned.pdf`,
+  `e5_attacker_bailian_requests.pdf`, `e5_attacker_bailian_pinned.pdf`, `e6_worst.pdf`, `e6_trace.pdf`, `e6_grid_length.pdf`, `e6_grid_capacity.pdf`.
   `e5_patterns.pdf` shows one setting only: K = 0.5x, P1 window 40, P2 window 20 and count 4.

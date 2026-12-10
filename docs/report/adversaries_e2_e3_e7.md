@@ -91,6 +91,42 @@ Randomised policies use 10 seeds during the search and 1,000 fresh seeds for the
 
 The worst LRU sequence (4 sessions of depth 8, K = 19, length 40, linear cost, ratio 161/71) shows no simple repeating pattern; E4 analyses the worst sequences: the 50 worst per policy are in `experiments/handoff/e2_top50.jsonl` (`scripts/e2_top_sequences.py`), and every row in `experiments/results/e2.jsonl` carries its sequence.
 
+### The plan's full grid
+
+E2's tables use a core grid: three cache sizes per universe and lengths up to 40. The plan's
+default grid (§6.1) has every K from D + s to |U| − 1 and lengths up to 80. We ran it as a check
+(`experiments/configs/e2_full.yaml`, otherwise identical to `e2.yaml`): 24,192 cells, 16,128 with
+immediate reuse and 8,064 with delayed reuse. Every cell it shares with the core grid gave exactly
+the core grid's row.
+
+| policy | worst, core grid | worst, full grid, lengths ≤ 40 | worst at length 80 | worst by length, 10 / 20 / 40 / 80 (no overlap) | worst under delayed reuse, core / full |
+|---|---|---|---|---|---|
+| lfu | 8.727 | 10.000 | 19.333 | 3.02 / 6.33 / 10.00 / 19.33 | 6.000 / 8.000 |
+| lru | 2.268 | 2.343 | 2.574 | 1.85 / 2.09 / 2.34 / 2.57 | 3.634 / 4.000 |
+| cost_aware | 2.348 | 2.385 | 2.569 | 1.84 / 2.15 / 2.38 / 2.57 | 3.634 / 4.148 |
+| fifo | 2.245 | 2.269 | 2.555 | 1.87 / 2.11 / 2.27 / 2.55 | 3.198 / 4.066 |
+| random_leaf | 2.071 | 2.154 | 2.227 | 1.78 / 1.98 / 2.15 / 2.23 | 3.093 / 3.666 |
+| random | 1.947 | 2.077 | 2.227 | 1.61 / 1.81 / 2.08 / 2.23 | 2.463 / 2.590 |
+
+*Table B′. E2 on the full grid. The first three columns are under immediate reuse.*
+
+- **The conclusions hold.** The policy ranking is unchanged, and every two-session cell (4,032) still
+  has ratio 1.
+- **The extra cache sizes add little.** At lengths up to 40, the worst ratios rise by at most 0.13
+  for the non-LFU policies. LFU's rises from 8.7 to 10.0, at a cache size the core grid skips
+  (3 sessions of depth 2, K = 4). Over three or four sessions, LRU's median ratio is about 1.75 to
+  1.8 across the lower four-fifths of the range of K, and 1.46 in the top fifth. Small and middle
+  caches are about equally exploitable; only caches near the whole universe are safer.
+- **LFU's ratio grows linearly with length.** It roughly doubles with each doubling of length:
+  3.0, 6.3, 10.0 and 19.3 at lengths 10 to 80. Its worst sequence (3 × 2, K = 4, uniform cost,
+  ratio 58/3) has the same shape as at length 40: build up counts on one path, then alternate
+  between the other two. As E2 expected, nothing bounds it on this grid. The other policies grow
+  slowly, by 0.08 to 0.28 from 40 to 80.
+- **Delayed reuse raises every worst ratio further on the full grid**, to 4.0–4.15 for LRU,
+  cost_aware and FIFO and 8.0 for LFU. All of these come from cells outside the core grid.
+
+E4, E6 and E7 remain built on the core grid's `e2.jsonl`.
+
 ## E3: Comparing search methods
 
 **Question.** Which search method finds bad sequences fastest, and does more budget keep helping?
@@ -209,6 +245,7 @@ These closed forms equal the simulator and the exact OPT solvers on all 180 case
 ## Sources for the numbers
 
 - The E2, E3 and E7 result files are committed in `experiments/results/` (`e2.jsonl`, `e3.jsonl`, `e7.jsonl`). Tables B, C and E and the counts in the E7 bullets were rechecked against them on 10 Dec 2026, and every value matches.
+- Table B′: `python -m prefixadv.experiments experiments/configs/e2_full.yaml --run`, run 11 Dec 2026 at commit ed0ab63 (24,192 rows in `experiments/results/e2_full.jsonl`). The cells were run in parallel on rented CPU containers with the same Python and locked package versions, then written in cell order as the runner writes them; 40 sampled cells rerun locally gave identical rows, and the 5,616 cells shared with `e2.jsonl` match it apart from the commit stamp and timings (and a `holes: false` field the runner now writes).
 - Table A: `python scripts/baseline_table.py` at commit 1c71ea5; seed 0.
 - Table E and the version 2 counts: `python -m prefixadv.experiments experiments/configs/e2.yaml --run` then `e7.yaml`, run 10 Dec 2026 at commit cd78033 (5,616 rows: the 3,744 version 1 cells again and 1,872 version 2 cells). The version 1 rows reproduce the 9 Dec run exactly: Table B and every sequence in `experiments/handoff/e2_top50.jsonl` are identical.
 - Table C and the E3 results: `python -m prefixadv.experiments experiments/configs/e3.yaml --run`, run 10 Dec 2026 at commit 298672d (1,936 rows, about 30 minutes on 15 cores).

@@ -1,0 +1,19 @@
+# E5 pattern counts under the second Bailian duration model (plan §12): 10 ms per output token
+# instead of e5.yaml's 30 ms. Same slices, multiples, null orders and seeds; the Madsys traces
+# carry real end times, so they are not rerun.
+experiment: E5
+results: experiments/results/e5_tpt10.jsonl
+figures:
+  - kind: e5_patterns
+    output: experiments/figures/e5_tpt10_patterns.pdf
+run:
+  slices:
+    - {name: traceA-tpt10, path: data/bailian/qwen_traceA_blksz_16.jsonl, requests: 4000}
+    - {name: traceB-tpt10, path: data/bailian/qwen_traceB_blksz_16.jsonl, requests: 4000}
+    - {name: thinking-tpt10, path: data/bailian/qwen_thinking_blksz_16.jsonl, requests: 3000}
+    - {name: coder-tpt10, path: data/bailian/qwen_coder_blksz_16.jsonl, requests: 3000}
+  multiples: [0.5, 1, 2, 4, 8]
+  read_trace: {tick_seconds: 0.001, intern: true, ticks_per_token: 10, base: 1}
+  read_lcp: {tick_us: 1000}
+  seeds: 10
+  seed: 0

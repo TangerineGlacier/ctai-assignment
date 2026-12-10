@@ -1,0 +1,20 @@
+# E1 under the second Bailian duration model (plan §12: "Report results for two duration models").
+# Bailian records have no end times; e1.yaml gives each request 1 ms plus 30 ms per output token,
+# this config 10 ms per token. Same slices, multiples, policies and seed; the Madsys traces carry
+# real end times, so they are not rerun. Capacities are multiples of each slice's peak pinned
+# blocks, which shrink with shorter durations.
+experiment: E1
+results: experiments/results/e1_tpt10.jsonl
+run:
+  slices:
+    - {name: traceA-tpt10, path: data/bailian/qwen_traceA_blksz_16.jsonl, requests: 4000}
+    - {name: traceB-tpt10, path: data/bailian/qwen_traceB_blksz_16.jsonl, requests: 4000}
+    - {name: thinking-tpt10, path: data/bailian/qwen_thinking_blksz_16.jsonl, requests: 3000}
+    - {name: coder-tpt10, path: data/bailian/qwen_coder_blksz_16.jsonl, requests: 3000}
+  multiples: [0.5, 1, 2, 4, 8]
+  read_trace: {tick_seconds: 0.001, intern: true, ticks_per_token: 10, base: 1}
+  policies: [cost_aware, fifo, lfu, lru, random, random_leaf]
+  seed: 0
+figures:
+  - kind: saving_grid
+    output: experiments/figures/e1_tpt10_saving.pdf

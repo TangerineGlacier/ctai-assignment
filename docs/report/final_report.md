@@ -291,6 +291,21 @@ The PrefixSim numbers come from the benchmark runs of 23 Nov 2026.
 
 **Why the simulators differ.** Ten hand-built sequences replayed in both simulators isolate six modelling differences. D1: we serve a request at its start, PrefixSim at its completion, one request at a time with no time model. D2: we count only the leading run of cached blocks as hits, PrefixSim counts every cached block, even after a miss. D3: we evict only leaves, so the cache stays prefix-closed, whereas PrefixSim may evict any block. D4: we pin every block of every running request, PrefixSim only the arriving request's blocks while it is added. D5 concerns requests larger than the cache. Our simulator admits the blocks that fit and counts the overflowed blocks as misses; PrefixSim skips such a request entirely and leaves it out of every count, so the two hit ratios average over different sets of requests. In the slice comparison this happens only on chutes at 0.5x, where PrefixSim skipped 49 requests on chutes[:2000] and 100 on chutes[:5000]. D6: our recency stamp is the request's start, PrefixSim's is its completion, applied deepest block first. For sequential requests without memory pressure the two LRUs agree exactly, and every gap above traces back to these six differences.
 
+**A second duration model.** The plan's risk table asks for E1 under two duration models, because Bailian's end times are estimated. We reran the four Bailian slices of our simulator's E1 run (the six policies at 0.5x to 8x) with 10 ms per output token instead of 30 ms (`experiments/configs/e1_tpt10.yaml`). Shorter requests overlap less, so each slice's peak pinned count, and with it every capacity, falls to 45% to 55% of its 30 ms value (traceA: 13,334 to 7,276 blocks at 1x). LRU's compute saving at each multiple:
+
+| slice | 0.5x | 1x | 2x | 4x | 8x |
+|---|---|---|---|---|---|
+| traceA, 30 ms | 0.171 | 0.199 | 0.271 | 0.379 | 0.439 |
+| traceA, 10 ms | 0.163 | 0.179 | 0.210 | 0.285 | 0.392 |
+| traceB, 30 ms | 0.351 | 0.414 | 0.474 | 0.510 | 0.526 |
+| traceB, 10 ms | 0.335 | 0.374 | 0.427 | 0.472 | 0.505 |
+| thinking, 30 ms | 0.301 | 0.446 | 0.471 | 0.481 | 0.484 |
+| thinking, 10 ms | 0.193 | 0.355 | 0.432 | 0.465 | 0.479 |
+| coder, 30 ms | 0.214 | 0.373 | 0.449 | 0.503 | 0.531 |
+| coder, 10 ms | 0.138 | 0.320 | 0.390 | 0.444 | 0.500 |
+
+Savings at a given multiple are lower at 10 ms because the cache is smaller in blocks. At similar absolute sizes they are close (traceA: 0.199 at 13,334 blocks under 30 ms, 0.210 at 14,552 under 10 ms). The comparison between policies holds: FIFO stays within 0.003 of LRU, LFU is best on traceB at every multiple (at 8x under 30 ms all six policies are within 0.003 of each other), and on traceA LFU's lead over LRU at small caches ends between 13k and 29k blocks under both models. So the duration model moves the 1x point, as expected, but not the shape of the curves or the ranking. A rerun of the 30 ms slices on the current code reproduced all 120 values in `e1.jsonl`.
+
 **Reproduction.** After `make setup` (docs/setup.md), the E1 configuration runs with `python -m prefixadv.experiments experiments/configs/e1.yaml --run` and produces the figure below. The numbers quoted above come instead from the full-trace grid and slice benchmarks, produced by `scripts/e1_prefixsim.py` and `scripts/e1_slices.py` and plotted by `scripts/e1_compare_plots.py`.
 
 ![Compute saving against cache size per policy, E1 configuration](../../experiments/figures/e1_saving.pdf)
@@ -427,6 +442,42 @@ Randomised policies use 10 seeds during the search and 1,000 fresh seeds for the
 
 The worst LRU sequence (4 sessions of depth 8, K = 19, length 40, linear cost, ratio 161/71) shows no simple repeating pattern; E4 analyses the worst sequences: the 50 worst per policy are in `experiments/handoff/e2_top50.jsonl` (`scripts/e2_top_sequences.py`), and every row in `experiments/results/e2.jsonl` carries its sequence.
 
+#### The plan's full grid
+
+E2's tables use a core grid: three cache sizes per universe and lengths up to 40. The plan's
+default grid (§6.1) has every K from D + s to |U| − 1 and lengths up to 80. We ran it as a check
+(`experiments/configs/e2_full.yaml`, otherwise identical to `e2.yaml`): 24,192 cells, 16,128 with
+immediate reuse and 8,064 with delayed reuse. Every cell it shares with the core grid gave exactly
+the core grid's row.
+
+| policy | worst, core grid | worst, full grid, lengths ≤ 40 | worst at length 80 | worst by length, 10 / 20 / 40 / 80 (no overlap) | worst under delayed reuse, core / full |
+|---|---|---|---|---|---|
+| lfu | 8.727 | 10.000 | 19.333 | 3.02 / 6.33 / 10.00 / 19.33 | 6.000 / 8.000 |
+| lru | 2.268 | 2.343 | 2.574 | 1.85 / 2.09 / 2.34 / 2.57 | 3.634 / 4.000 |
+| cost_aware | 2.348 | 2.385 | 2.569 | 1.84 / 2.15 / 2.38 / 2.57 | 3.634 / 4.148 |
+| fifo | 2.245 | 2.269 | 2.555 | 1.87 / 2.11 / 2.27 / 2.55 | 3.198 / 4.066 |
+| random_leaf | 2.071 | 2.154 | 2.227 | 1.78 / 1.98 / 2.15 / 2.23 | 3.093 / 3.666 |
+| random | 1.947 | 2.077 | 2.227 | 1.61 / 1.81 / 2.08 / 2.23 | 2.463 / 2.590 |
+
+*Table B′. E2 on the full grid. The first three columns are under immediate reuse.*
+
+- **The conclusions hold.** The policy ranking is unchanged, and every two-session cell (4,032) still
+  has ratio 1.
+- **The extra cache sizes add little.** At lengths up to 40, the worst ratios rise by at most 0.13
+  for the non-LFU policies. LFU's rises from 8.7 to 10.0, at a cache size the core grid skips
+  (3 sessions of depth 2, K = 4). Over three or four sessions, LRU's median ratio is about 1.75 to
+  1.8 across the lower four-fifths of the range of K, and 1.46 in the top fifth. Small and middle
+  caches are about equally exploitable; only caches near the whole universe are safer.
+- **LFU's ratio grows linearly with length.** It roughly doubles with each doubling of length:
+  3.0, 6.3, 10.0 and 19.3 at lengths 10 to 80. Its worst sequence (3 × 2, K = 4, uniform cost,
+  ratio 58/3) has the same shape as at length 40: build up counts on one path, then alternate
+  between the other two. As E2 expected, nothing bounds it on this grid. The other policies grow
+  slowly, by 0.08 to 0.28 from 40 to 80.
+- **Delayed reuse raises every worst ratio further on the full grid**, to 4.0–4.15 for LRU,
+  cost_aware and FIFO and 8.0 for LFU. All of these come from cells outside the core grid.
+
+E4, E6 and E7 remain built on the core grid's `e2.jsonl`.
+
 ### E3: Comparing search methods
 
 **Question.** Which search method finds bad sequences fastest, and does more budget keep helping?
@@ -545,6 +596,7 @@ These closed forms equal the simulator and the exact OPT solvers on all 180 case
 ### Sources for the numbers
 
 - The E2, E3 and E7 result files are committed in `experiments/results/` (`e2.jsonl`, `e3.jsonl`, `e7.jsonl`). Tables B, C and E and the counts in the E7 bullets were rechecked against them on 10 Dec 2026, and every value matches.
+- Table B′: `python -m prefixadv.experiments experiments/configs/e2_full.yaml --run`, run 11 Dec 2026 at commit ed0ab63 (24,192 rows in `experiments/results/e2_full.jsonl`). The cells were run in parallel on rented CPU containers with the same Python and locked package versions, then written in cell order as the runner writes them; 40 sampled cells rerun locally gave identical rows, and the 5,616 cells shared with `e2.jsonl` match it apart from the commit stamp and timings (and a `holes: false` field the runner now writes).
 - Table A: `python scripts/baseline_table.py` at commit 1c71ea5; seed 0.
 - Table E and the version 2 counts: `python -m prefixadv.experiments experiments/configs/e2.yaml --run` then `e7.yaml`, run 10 Dec 2026 at commit cd78033 (5,616 rows: the 3,744 version 1 cells again and 1,872 version 2 cells). The version 1 rows reproduce the 9 Dec run exactly: Table B and every sequence in `experiments/handoff/e2_top50.jsonl` are identical.
 - Table C and the E3 results: `python -m prefixadv.experiments experiments/configs/e3.yaml --run`, run 10 Dec 2026 at commit 298672d (1,936 rows, about 30 minutes on 15 cores).
@@ -816,6 +868,15 @@ less than they seem to:
   average 65% to 96% of K on freeinference and 79% to 93% on chutes (0.5x to 4x), so the condition that they not
   fit is easy to meet.
 
+**A second duration model.** The plan asks for results under two duration models where end times
+are estimated, as Bailian's are. The four Bailian slices were rerun at 10 ms per output token
+instead of 30 ms (`experiments/configs/e5_tpt10.yaml`). Capacities fall to 45% to 55% of their
+30 ms values, and nothing above changes. P1 still has no match at any capacity or window, and the
+judgeable windows are the same, since session switches do not depend on durations. P2 is identical
+(still zero on traceA, thinking and coder, undefined on traceB). The reuse half alone shifts with
+the capacity: traceA's 12 windows of 40 that reach 30% now fall at 4x rather than 2x, which is
+about the same number of blocks, and the largest whole-slice share is 14% (traceA at 4x).
+
 **Does LFU lose on the P2 matches?** LFU, hardened and LRU were simulated on both slices, and
 their misses read inside the matches and inside control windows: two-session runs that fit in K
 but do not match, disjoint from the matches. The sharpest sign is a *repeat miss*, a block missed
@@ -855,10 +916,11 @@ spread evenly over the slice; each request has the trace's median or longest len
 The damage is the increase in the other requests' cost (blocks recomputed) over the same run
 without the attacker, so 1.0 means their cost doubled.
 
-**Coverage.** Two traces: the first 500 requests of freeinference (9 users) and the first 2000 of
-traceA, the latter under two duration models (30 and 10 ticks per output token). Policies LRU and
-LFU, K at 1 and 2 times peak pinned. The grid stops at 32K attacker blocks and 90% of K pinned.
-The attacker was not run on chutes or the other Bailian traces, nor on FIFO or cost_aware.
+**Coverage.** The first 500 requests of freeinference (9 users) and the first 2000 of each Bailian
+trace (traceA, traceB, thinking, coder), every Bailian slice under two duration models (30 and 10
+ticks per output token). Policies LRU and LFU, K at 1 and 2 times peak pinned. The grid stops at
+32K attacker blocks and 90% of K pinned. The attacker was not run on chutes, nor on FIFO or
+cost_aware.
 
 **freeinference.** The least attacker effort on the grid that raised the others' cost by each
 amount. Eviction is in attacker blocks as a multiple of K, with the number of requests; pinning is
@@ -888,6 +950,34 @@ the share of K held.
 reached only there for eviction (at 16K attacker blocks) and for pinning at 2x with 30 ticks (75%
 pinned, both policies). This slice has few repeats to destroy: even if every victim block missed,
 the cost would rise by only 22% to 36%.
+
+**The other Bailian traces** (`experiments/configs/e5_attacker_bailian.yaml`). The largest increase
+on the grid, over both policies and both capacities:
+
+| slice | eviction, 30 ms | eviction, 10 ms | pinning, 30 ms | pinning, 10 ms | ceiling |
+|---|---|---|---|---|---|
+| traceB | 21.2% | 11.3% | 33.5% | 30.4% | 57% to 93% |
+| thinking | 33.3% | 27.5% | 71.2% | 71.8% | 41% to 100% |
+| coder | 23.8% | 16.4% | 55.9% | 57.8% | 45% to 77% |
+
+The ceiling is the increase if every victim block missed; it differs by policy, capacity and
+duration model.
+
+- Eviction pressure needs a flood. The 10% mark is reached at 4K attacker blocks at the earliest
+  (traceB, LRU, 2x, 30 ms), and otherwise at 8K to 32K, that is 8 to 32 times the cache in new
+  blocks. The 25% mark is reached only on thinking under LRU (at 1x with 30 ms, at 1x and 2x with 10 ms),
+  each time at 32K. 50% is never reached.
+  As on freeinference, LFU resists the flood better than LRU: its eviction damage is lower in 11
+  of the 12 settings.
+- Pinning does more, but needs a large share of K. The 10% mark takes 25% to 75% of K pinned (10%
+  once, on thinking at 1x and 10 ms). At 1x much of it is overflow again: when the mark is reached
+  there, up to 1,960 of the 2,000 victim starts exceed the capacity. At 2x the mark takes 37.5% to
+  62.5% of K, with at most 138 victim starts over capacity.
+- The shorter duration model lowers the eviction damage on all three traces; the pinning damage
+  is about the same (within 3 points).
+- The damage is far below freeinference's (up to 186% from eviction there), because there is
+  far less reuse to destroy: freeinference's ceiling is 13 to 30 (its victims' cost could rise
+  13- to 30-fold), against at most 1.0 on these slices.
 
 ### E6: the hardened policy
 
@@ -971,9 +1061,8 @@ do not claim it is the best variant. E6 has no results under delayed reuse.
 
 Deviations:
 
-- E5 counts patterns under one duration model for Bailian (30 ticks per token); the plan asks for
-  two. freeinference is split by session, not by user id.
-- E5's attacker covers two traces and two policies at two capacities.
+- freeinference is split by session, not by user id.
+- E5's attacker covers five traces (not chutes) and two policies at two capacities.
 - E6 searches with one seed. Its grid leaves out the two-session universes (every policy has
   ratio 1 there) and takes LRU from the E2 run instead of repeating it.
 
@@ -981,28 +1070,32 @@ Pending:
 
 - A pattern test whose windows grow with K, so that P1 has power at trace scale, and a null order
   for P2 that keeps sessions bursty.
-- The attacker on more traces and policies.
+- The attacker on chutes and on more policies.
 - Hardened under delayed reuse.
 
 ### Sources
 
-- Results: `experiments/results/e4.jsonl` (900 rows), `e5.jsonl` (240 rows), `e5_attacker.jsonl`
-  (420 rows), `e5_p2_policies.jsonl` (240 rows), `e6.jsonl` (144 rows), `e6_grid.jsonl` (864
+- Results: `experiments/results/e4.jsonl` (900 rows), `e5.jsonl` (240 rows), `e5_tpt10.jsonl`
+  (160 rows), `e5_attacker.jsonl` (420 rows), `e5_attacker_bailian.jsonl` (878 rows),
+  `e5_p2_policies.jsonl` (240 rows), `e6.jsonl` (144 rows), `e6_grid.jsonl` (864
   rows). The E6 files were first written from trees with uncommitted changes; a rerun from a clean
   checkout of `06c0259` gave the same rows apart from the commit stamp and timings, and replaced
-  them. `e5_attacker.jsonl` is the concatenation of three
-  runs, one per slice, kept in `experiments/results/parts/`.
+  them. `e5_attacker.jsonl` and `e5_attacker_bailian.jsonl` are concatenations of one run per
+  slice, in config order, kept in `experiments/results/parts/`. Slices are independent and the
+  rows carry no stamp, so this is the file a single run writes; a rerun of traceA on the current
+  code reproduced its 146 rows exactly.
 - Code: `analysis/patterns.py`, `adversary/amplify.py`, `analysis/trace_match.py`,
   `analysis/p2_policies.py`, `analysis/attacker.py`, `policies/hardened.py`,
   `analysis/hardened_eval.py` under `src/prefixadv/`.
-- Run each of `experiments/configs/{e4,e5,e5_p2_policies,e5_attacker,e6,e6_grid}.yaml` with
+- Run each of `experiments/configs/{e4,e5,e5_tpt10,e5_p2_policies,e5_attacker,e5_attacker_bailian,e6,e6_grid}.yaml` with
   `python -m prefixadv.experiments <config> --run`; without `--run` only the figures are redrawn.
   The E4 input, `experiments/handoff/e2_top50.jsonl`, is written by `scripts/e2_top_sequences.py`
   from `e2.jsonl`, and the annotated examples by `scripts/e4_examples.py`.
 - The positive controls, the round-robin check and the LFU sequence under "What it fixes" were
   computed with the code above, outside the experiment runners; they have no result file.
 - Figures in `experiments/figures/`: `e4_features.pdf`, `e4_amplification.pdf`, `e5_patterns.pdf`,
-  `e5_p2_policies.pdf`, `e5_attacker_requests.pdf`, `e5_attacker_pinned.pdf`, `e6_worst.pdf`, `e6_trace.pdf`, `e6_grid_length.pdf`, `e6_grid_capacity.pdf`.
+  `e5_tpt10_patterns.pdf`, `e5_p2_policies.pdf`, `e5_attacker_requests.pdf`, `e5_attacker_pinned.pdf`,
+  `e5_attacker_bailian_requests.pdf`, `e5_attacker_bailian_pinned.pdf`, `e6_worst.pdf`, `e6_trace.pdf`, `e6_grid_length.pdf`, `e6_grid_capacity.pdf`.
   `e5_patterns.pdf` shows one setting only: K = 0.5x, P1 window 40, P2 window 20 and count 4.
 
 ## Stretch B: unrestricted eviction (holes)
@@ -1101,7 +1194,7 @@ the check above. Tests: `tests/test_stretch_b.py`.
 
 The slices are small, between 0.4% and 28% of each trace, and always the opening stretch, so they may not represent later traffic. The slice size is bounded by speed: in those runs our Python simulator managed only about 3,300 to 9,100 requests per minute depending on the trace, while PrefixSim was 8 to 45x faster on chutes and 70 to 300x on traceA. The grid is also incomplete. The 48 runs at 4,096 and 8,192 blocks on freeinference and chutes do not exist, because PrefixSim then loads the whole trace into memory and needs over 10 GB, so those panels start at 16k.
 
-Bailian has no end times, and the request durations we assume have a large effect. traceA's peak in-flight blocks are 17,260 at 10 ms per output token, 33,649 at 30 ms and 83,168 at 100 ms. Every Bailian capacity in E1 is therefore tied to the 30 ms value, and a different value would move the 1x point and the regime below it.
+Bailian has no end times, and the request durations we assume have a large effect. traceA's peak in-flight blocks are 17,260 at 10 ms per output token, 33,649 at 30 ms and 83,168 at 100 ms. E1's main run ties every Bailian capacity to the 30 ms value. A rerun at 10 ms (above) moves the 1x point to about half the blocks but leaves the shape of the curves and the policy ranking unchanged; we did not try values above 30 ms.
 
 The modelling differences D1 to D6 mean that the two simulators answer slightly different questions. Agreement from 1x upwards shows that they coincide where overlap and memory pressure play no role, not that either model is the right one for a serving engine. In the same spirit, Belady is the ceiling only within PrefixSim's model, where any block can be evicted and requests are served one at a time; we do not claim it bounds policies under our pinning and prefix-closure rules, and `docs/references_check.md` (note 9) gives the precise statement.
 
@@ -1118,15 +1211,15 @@ the cache.
 
 **Worst cases.** Apart from the exhaustive search on E3's smallest instance and the proved cycle
 family, every adversarial ratio is a lower bound found by a heuristic search on small universes
-(at most four sessions of depth 8), and more budget still raises them. E2 covers a core grid, not
-the plan's full one.
+(at most four sessions of depth 8), and more budget still raises them. E2's tables, E4, E6 and
+E7 use a core grid; the plan's full grid was run as a check (Table B′), and changes no conclusion.
 
 **Theory.** Hardness is shown for session-level eviction only; the block-level, prefix-closed case
 is open. The lower-bound family does not use depth: its ratio is the paging bound counted in
 sessions.
 
 **Realism and the hardened policy.** The E5 pattern tests have little or no power on much of the
-data, the attacker was tried on two traces and two policies, and the hardened policy was not tried
+data, the attacker was tried on five of the six traces and two policies, and the hardened policy was not tried
 under delayed reuse. The gaps of E4 to E6 are listed at the end of their chapter.
 
 ## References
