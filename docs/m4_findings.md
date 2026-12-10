@@ -6,7 +6,8 @@ common (E4)? Do those patterns occur in real traces, and what can one extra user
 
 In short:
 
-- Repeating a bad sequence does not make its ratio fade, so it is not a warm-up effect.
+- Repeating a bad sequence does not make its ratio fade (in 284 of the 300 worst sequences the
+  long-run ratio is at least the original), so it is not a warm-up effect.
 - The two patterns we took from E4 were rarely or never detected in the trace slices, but the
   detectors have little or no power on much of the data. This is not evidence that real traffic is
   safe.
@@ -19,36 +20,37 @@ In short:
 
 ## E4: what the bad sequences have in common
 
-**Input.** `experiments/handoff/e2_top50.jsonl` holds 50 E2 sequences in total: the 10 worst for
-each of LRU, FIFO, LFU and cost_aware, and the 5 worst for each of random and random_leaf. This
-departs from the plan, which asks for the top 50 per policy. All 50 have length 40 and immediate
-reuse, so nothing here speaks about delayed reuse.
+**Input.** `experiments/handoff/e2_top50.jsonl` holds the 50 worst E2 sequences of each of the
+six policies, 300 in all, as the plan asks. They are ranked by ratio and taken from the immediate
+reuse cells, so nothing here speaks about delayed reuse. 219 have length 40, 80 length 20 and one
+length 10.
 
 **Method.** Each feature of a found sequence is ranked among 40 random legal sequences of the same
 instance (15 for the features that replay the policy next to an optimal schedule). A percentile of
 1 means above all of them, 0 below all of them. The table gives the median percentile in each
 group, and in brackets the number of sequences at 0.95 or higher.
 
-| feature | LRU, FIFO, cost_aware (30) | LFU (10) | random, random_leaf (10) |
+| feature | LRU, FIFO, cost_aware (150) | LFU (50) | random, random_leaf (100) |
 |---|---|---|---|
-| evictions Belady would not make | 1.00 (30) | 1.00 (10) | 1.00 (9) |
-| evicted blocks reused soon | 1.00 (30) | 1.00 (10) | 1.00 (8) |
-| reuse at stack distance in (K, 1.5K] | 1.00 (29) | 0.00 (0) | 0.63 (0) |
-| switches to the stalest session | 0.98 (22) | 0.00 (0) | 0.34 (0) |
-| idle cache share, policy minus OPT | 0.73 (4) | 1.00 (10) | 0.97 (5) |
-| periodicity (best-lag match) | 0.68 (4) | 1.00 (8) | 0.46 (0) |
-| distinct blocks over K | 0.01 (0) | 0.04 (0) | 0.22 (0) |
+| evictions Belady would not make | 1.00 (150) | 1.00 (50) | 1.00 (91) |
+| evicted blocks reused soon | 1.00 (150) | 1.00 (50) | 1.00 (65) |
+| reuse at stack distance in (K, 1.5K] | 1.00 (143) | 0.00 (0) | 0.75 (24) |
+| switches to the stalest session | 0.97 (104) | 0.00 (0) | 0.38 (3) |
+| idle cache share, policy minus OPT | 0.53 (9) | 1.00 (50) | 0.73 (23) |
+| periodicity (best-lag match) | 0.57 (20) | 0.97 (33) | 0.51 (8) |
+| distinct blocks over K | 0.04 (0) | 0.03 (0) | 0.35 (2) |
 
 - **LRU, FIFO and cost_aware** sequences have much more reuse just past the cache size than random
-  ones, and return to the session left alone longest more often (median 0.56 of counted switches,
+  ones, and return to the session left alone longest more often (median 0.57 of counted switches,
   against 0.35 for the random sequences of the same instances). The reuse feature is close to circular for LRU, because without
   overlap a reuse beyond K is by definition an LRU miss.
 - **LFU** is hurt differently. Its sequences have almost no reuse in that band and rarely switch to
-  the stalest session. LFU's cache holds many idle blocks (median share 0.30 of K, against 0.005
+  the stalest session. LFU's cache holds many idle blocks (median share 0.29 of K, against 0
   for OPT), and its sequences are more periodic than random ones.
-- **The randomised policies** show neither signature clearly.
-- Every group's sequences touch few distinct blocks compared with random ones. A bad sequence does
-  not need a large working set.
+- **The randomised policies** show neither signature clearly: a quarter of their sequences have
+  unusually much reuse just past K, and almost none switch to the stalest session.
+- Every group's sequences touch fewer distinct blocks than random ones, the deterministic
+  policies' far fewer. A bad sequence does not need a large working set.
 
 The two eviction features are high partly because the sequences were selected for a high ratio.
 
@@ -60,32 +62,134 @@ original ratio came from the cold start, the marginal ratio would fall to 1.
 
 | policy | sequences | median original ratio | median marginal ratio | range | at least the original | median marginal ratio of random sequences |
 |---|---|---|---|---|---|---|
-| LFU | 10 | 7.14 | 11.07 | 6.00 to 13.14 | 9 of 10 | 1.18 |
-| LRU | 10 | 2.20 | 2.70 | 2.57 to 2.94 | 10 of 10 | 1.50 |
-| FIFO | 10 | 2.13 | 2.42 | 2.10 to 2.64 | 9 of 10 | 1.45 |
-| cost_aware | 10 | 2.18 | 2.79 | 2.50 to 3.14 | 10 of 10 | 1.48 |
-| random | 5 | 1.85 | 2.22 | 1.97 to 2.51 | 5 of 5 | 1.47 |
-| random_leaf | 5 | 2.00 | 2.30 | 2.12 to 2.67 | 5 of 5 | 1.48 |
+| LFU | 50 | 5.20 | 7.39 | 1.40 to 14.62 | 44 of 50 | 1.14 |
+| LRU | 50 | 2.00 | 2.48 | 2.00 to 2.98 | 50 of 50 | 1.34 |
+| FIFO | 50 | 1.96 | 2.28 | 1.46 to 3.00 | 43 of 50 | 1.36 |
+| cost_aware | 50 | 2.02 | 2.53 | 2.00 to 3.14 | 50 of 50 | 1.35 |
+| random | 50 | 1.63 | 1.93 | 1.63 to 2.51 | 50 of 50 | 1.32 |
+| random_leaf | 50 | 1.83 | 2.10 | 1.76 to 2.70 | 47 of 50 | 1.36 |
 
-No marginal ratio is near 1; the lowest is 1.97. In all 50 cases it is above that of every one of
-the five random sequences repeated for the same policy and instance. The answer is that the ratios
-are not warm-up: in 48 of 50 cases the long-run ratio is at least the original one.
+No marginal ratio is near 1; the lowest is 1.40, for one LFU sequence (ratio 5.5), and the next
+1.46. In 294 of 300 cases it is above that of every one of the five random sequences repeated for
+the same policy and instance; the six exceptions (five FIFO, one random_leaf) are within 0.15 of
+the best random one. The answer is that the ratios are not warm-up: in 284 of 300 cases the
+long-run ratio is at least the original one, and the 16 that fall are LFU, FIFO and random_leaf
+sequences.
 
 *Best segment repeated* (24 copies; the sequence up to the segment is kept):
 
 | policy | median marginal ratio | range | note |
 |---|---|---|---|
-| LFU | unbounded | | all 10; the segment has 2 requests, and OPT pays nothing more over the last 12 copies while LFU keeps paying |
-| LRU | 3.00 | 3.00 to 3.83 | |
-| FIFO | 3.00 | 3.00 to 3.14 | |
-| cost_aware | 3.00 | 3.00 to 3.75 | |
-| random | 2.22 | 1.97 to 3.03 | |
-| random_leaf | 2.47 | 2.14 to 2.71 | |
+| LFU | unbounded | | all 50; the segment has 2 requests, and OPT pays nothing more over the last 12 copies while LFU keeps paying |
+| LRU | 3.00 | 2.67 to 3.83 | |
+| FIFO | 3.00 | 2.57 to 3.20 | |
+| cost_aware | 3.00 | 2.29 to 3.75 | |
+| random | 2.04 | 1.70 to 3.04 | |
+| random_leaf | 2.25 | 1.92 to 3.07 | |
 
 The segment is the best found by a heuristic screen over one sequence, so these are lower bounds
 on what repetition can sustain. "Unbounded" describes the copies measured, not a proof.
 
 ## E5: do the patterns occur in real traces?
+**Annotated examples.** Three of the worst sequences, small enough to read, replayed request by
+request below.
+
+- *LRU, one at a time.* The requests cycle over the four sessions, so the blocks in use are
+  just more than K = 4. LRU evicts the block that is asked for next: B1 at t = 6 (asked for at t = 7), A1 at
+  t = 7 (t = 8), C1 at t = 8 (C2 at t = 9 needs it). OPT evicts the block needed furthest ahead
+  and pays nothing at t = 6, 7 and 10. This is P1's pattern, reuse just past K.
+- *LFU.* A1 is used three times and never again. Then B1 and C1 alternate with K = 2. LFU keeps
+  A1 for its count, so the one slot left swaps between B1 and C1, and from t = 5 every request
+  but one misses.
+  LFU forgets a block's count when it evicts it, so neither ever catches up with A1's count of 3. OPT evicts A1 once
+  (t = 5) and then pays nothing. This is P2's pattern: two sessions that fit in K next to a stale
+  hot block.
+- *LRU with overlapping requests.* The same cycling, with pinning. At t = 5, D1 is in flight
+  (1–5), so it cannot be evicted; LRU evicts A2, asked for at t = 6, while OPT evicts B1. At
+  t = 19 LRU evicts A1 and A2 just after the two A1 requests end, and A1 is asked for at t = 20.
+
+<!-- e4-examples:start -->
+Generated by `scripts/e4_examples.py` from the E4 handoff file. A request is named by its deepest block: session letter and depth, so B2 asks for B1 and B2. "Pays" is the cost of the blocks missed; "evicts" lists the blocks evicted to make room for that request. OPT is one optimal schedule (the DP's, traced back).
+
+**LRU, ratio 23/11 (2.09).** 4 sessions of depth 2, K = 4, linear cost c(d) = 1 + d, 20 requests, one at a time.
+
+| t | request | lru pays | lru evicts | OPT pays | OPT evicts |
+|---|---|---|---|---|---|
+| 1 | D2 | 5 | – | 5 | – |
+| 2 | B1 | 2 | – | 2 | – |
+| 3 | A1 | 2 | – | 2 | – |
+| 4 | C1 | 2 | D2 | 2 | A1 |
+| 5 | D1 | 0 | – | 0 | – |
+| 6 | D2 | 3 | B1 | 0 | – |
+| 7 | B1 | 2 | A1 | 0 | – |
+| 8 | A1 | 2 | C1 | 2 | B1 |
+| 9 | C2 | 5 | D1, D2 | 3 | A1 |
+| 10 | D2 | 5 | A1, B1 | 0 | – |
+| 11 | C2 | 0 | – | 0 | – |
+| 12 | C1 | 0 | – | 0 | – |
+| 13 | A1 | 2 | D2 | 2 | C2 |
+| 14 | A1 | 0 | – | 0 | – |
+| 15 | B1 | 2 | D1 | 2 | A1 |
+| 16 | D2 | 5 | C1, C2 | 0 | – |
+| 17 | C1 | 2 | A1 | 0 | – |
+| 18 | A1 | 2 | B1 | 2 | C1 |
+| 19 | B1 | 2 | D2 | 0 | – |
+| 20 | D2 | 3 | C1 | 0 | – |
+| total | | 46 | | 22 | |
+
+**LFU, ratio 17/3 (5.67).** 3 sessions of depth 2, K = 2, linear cost c(d) = 1 + d, 20 requests, one at a time.
+
+| t | request | lfu pays | lfu evicts | OPT pays | OPT evicts |
+|---|---|---|---|---|---|
+| 1 | A1 | 2 | – | 2 | – |
+| 2 | A1 | 0 | – | 0 | – |
+| 3 | A1 | 0 | – | 0 | – |
+| 4 | C1 | 2 | – | 2 | – |
+| 5 | B1 | 2 | C1 | 2 | A1 |
+| 6 | C1 | 2 | B1 | 0 | – |
+| 7 | B1 | 2 | C1 | 0 | – |
+| 8 | C1 | 2 | B1 | 0 | – |
+| 9 | B1 | 2 | C1 | 0 | – |
+| 10 | C1 | 2 | B1 | 0 | – |
+| 11 | C1 | 0 | – | 0 | – |
+| 12 | B1 | 2 | C1 | 0 | – |
+| 13 | C1 | 2 | B1 | 0 | – |
+| 14 | B1 | 2 | C1 | 0 | – |
+| 15 | C1 | 2 | B1 | 0 | – |
+| 16 | B1 | 2 | C1 | 0 | – |
+| 17 | C1 | 2 | B1 | 0 | – |
+| 18 | B1 | 2 | C1 | 0 | – |
+| 19 | C1 | 2 | B1 | 0 | – |
+| 20 | B1 | 2 | C1 | 0 | – |
+| total | | 34 | | 6 | |
+
+**LRU, ratio 2 (2.00).** 4 sessions of depth 2, K = 4, linear cost c(d) = 1 + d, 20 requests, durations drawn from [1, 2, 4].
+
+| t | request | in flight | lru pays | lru evicts | OPT pays | OPT evicts |
+|---|---|---|---|---|---|---|
+| 1 | A1 | 0–2 | 2 | – | 2 | – |
+| 2 | D1 | 1–5 | 2 | – | 2 | – |
+| 3 | A2 | 2–3 | 3 | – | 3 | – |
+| 4 | B1 | 3–4 | 2 | – | 2 | – |
+| 5 | C1 | 4–5 | 2 | A2 | 2 | B1 |
+| 6 | A2 | 5–7 | 3 | D1 | 0 | – |
+| 7 | D1 | 6–7 | 2 | B1 | 0 | – |
+| 8 | B1 | 7–8 | 2 | C1 | 2 | D1 |
+| 9 | C1 | 8–10 | 2 | A2 | 0 | – |
+| 10 | A2 | 9–11 | 3 | D1 | 0 | – |
+| 11 | B1 | 10–12 | 0 | – | 0 | – |
+| 12 | C1 | 11–12 | 0 | – | 0 | – |
+| 13 | C2 | 12–13 | 3 | A2 | 3 | B1 |
+| 14 | A1 | 13–17 | 0 | – | 0 | – |
+| 15 | A1 | 14–18 | 0 | – | 0 | – |
+| 16 | A2 | 15–16 | 3 | B1 | 0 | – |
+| 17 | D1 | 16–17 | 2 | C2 | 2 | A2 |
+| 18 | B1 | 17–18 | 2 | C1 | 2 | D1 |
+| 19 | C2 | 18–20 | 5 | A1, A2 | 0 | – |
+| 20 | A1 | 19–21 | 2 | D1 | 0 | – |
+| total | | | 40 | | 20 | |
+<!-- e4-examples:end -->
+
 
 **What is counted.** Requests are taken in start order from the first 4000 requests of traceA and
 traceB, 3000 of thinking and coder, and 2000 of freeinference and chutes. K is 0.5, 1, 2, 4 and 8
@@ -98,9 +202,10 @@ times the slice's peak pinned count. The cache is not simulated.
   blocks fit in K, while blocks used at least 4 (or 16) times earlier, and not in the run, would
   not fit beside them.
 
-**Positive controls.** On E4's own sequences, P1 (window 40) fires on 5 of 10 LRU, 5 of 10 FIFO and
-7 of 10 cost_aware sequences. P2 (count 4) fires on 8 of 10 LFU sequences at window 8 and 5 of 10
-at window 20. So both can fire, but they miss part of what they were built from.
+**Positive controls.** On E4's own sequences, P1 (window 40, so only the sequences of length 40)
+fires on 18 of 38 LRU, 9 of 35 FIFO and 20 of 40 cost_aware sequences. P2 (count 4) fires on 31
+of 50 LFU sequences at window 8 and 10 of 50 at window 20. So both can fire, but they miss much of
+what they were built from.
 
 Each count is compared with 10 shuffled orders (whole requests reordered) and 10 interleaved orders
 (sessions mixed at random, each keeping its own order).
@@ -233,7 +338,7 @@ same cells.
 | LRU | 2.27 | 1.61 | |
 
 Hardened's ratio is below LFU's in 409 cells, equal in 20 and above it in 3 (by at most 0.19). It
-is slightly above LRU in both worst case and median. The LFU rows reproduce all ten LFU sequences
+is slightly above LRU in both worst case and median. The LFU rows reproduce all 50 LFU sequences
 of the E2 handoff file exactly. As above, these are search results, and the search is known to
 miss hardened's worst sequences.
 
@@ -282,7 +387,6 @@ do not claim it is the best variant. E6 has no results under delayed reuse.
 
 Deviations:
 
-- E4 uses the 50-sequence handoff file, not the top 50 per policy.
 - E5 counts patterns under one duration model for Bailian (30 ticks per token); the plan asks for
   two. freeinference is split by session, not by user id.
 - E5's attacker covers two traces and two policies at two capacities.
@@ -313,3 +417,5 @@ Pending:
 - Figures in `experiments/figures/`: `e4_features.pdf`, `e4_amplification.pdf`, `e5_patterns.pdf`,
   `e5_attacker_requests.pdf`, `e5_attacker_pinned.pdf`, `e6_worst.pdf`, `e6_trace.pdf`, `e6_grid_length.pdf`, `e6_grid_capacity.pdf`.
   `e5_patterns.pdf` shows one setting only: K = 0.5x, P1 window 40, P2 window 20 and count 4.
+  The E4 input, `experiments/handoff/e2_top50.jsonl`, is written by `scripts/e2_top_sequences.py`
+  from `e2.jsonl`, and the annotated examples by `scripts/e4_examples.py`.
