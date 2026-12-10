@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from fractions import Fraction
+
 import pytest
 
 from prefixadv.adversary.base import alphabet, build
@@ -214,3 +216,12 @@ def test_mcts_stops_once_every_sequence_has_been_scored() -> None:
 def test_mcts_rejects_an_unknown_backup() -> None:
     with pytest.raises(ValueError):
         MCTS(backup="median")
+
+
+@pytest.mark.slow
+def test_local_search_regression_on_the_plan_baseline() -> None:
+    """Plan §9: on the §6.4 instance (3 x 4, K = 6, uniform cost, LRU, durations {1}), local
+    search at length 20 must find a ratio above 1.5."""
+    inst = Instance(Universe.chains(3, 4), 6, CostModel())
+    found = LocalSearch(restarts=3).search("lru", inst, 20, [1], 3600, 0)
+    assert found[0].result.ratio > Fraction(3, 2)
