@@ -102,8 +102,8 @@ is open. The lower-bound family does not use depth: its ratio is the paging boun
 sessions.
 
 **Realism and the hardened policy.** The E5 pattern tests have little or no power on much of the
-data, the attacker was tried on five of the six traces and two policies, and the hardened policy was not tried
-under delayed reuse. The gaps of E4 to E6 are listed at the end of their chapter.
+data, and the attacker was tried on five of the six traces and three policies (not FIFO or
+cost_aware). The gaps of E4 to E6 are listed at the end of their chapter.
 
 # References
 
