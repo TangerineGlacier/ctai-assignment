@@ -258,7 +258,7 @@ The PrefixSim numbers come from the benchmark runs of 23 Nov 2026.
 
 **Question.** E1 asks whether our simulator behaves like published results on real traffic. We need its compute saving on real workloads to be in line with an independent, published simulator, and to know where and why the two disagree.
 
-**Setup.** We use six real traces. Four come from the Qwen-Bailian release [bailian]: traceA (43,058 requests), traceB (172,800), thinking (10,812) and coder (43,011), each about two hours long. Two come from the Madsys release [madsys]: freeinference (327,548 requests over 7 days) and chutes (515,817 over 131 days). Blocks are 16 tokens. Our reference is PrefixSim [prefixsim], the simulator behind the trace study in [fancy]. We ran two benchmarks. The first, the PrefixSim grid, runs PrefixSim alone on the six full traces with 8 algorithms, 2 cost models and 9 cache sizes from 4k to 1M blocks; 600 of the 648 planned runs finished. The second, the slice comparison, replays the same requests through our simulator and through PrefixSim on 8 slices (traceA[:4000], traceA[:8000], traceB[:4000], thinking[:3000], coder[:3000], freeinference[:2000], chutes[:2000] and chutes[:5000]) at 0.5x, 1x, 2x, 4x and 8x each slice's peak pinned blocks, for 160 results in all. The peak pinned count is the largest number of blocks held by requests in flight at once, so 1x is the smallest capacity at which our simulator never overflows. Costs are uniform in the slice comparison, so compute saving equals block hit ratio. Bailian records have no end times, so we assign each request a duration of 1 ms plus 30 ms per output token; the Madsys traces carry real completion times. On our side the slice numbers below were produced with test-only stand-in LRU and FIFO policies (`RefLRU` and `RefFIFO` from `tests/reference.py`), before the team's policies were merged. **A rerun with the real policies is pending, and these numbers have not yet been confirmed by it.** On the ten parity sequences the real policies give the same numbers as the stand-ins (`docs/prefixsim_parity.md`), which is not a check on the trace slices.
+**Setup.** We use six real traces. Four come from the Qwen-Bailian release [bailian]: traceA (43,058 requests), traceB (172,800), thinking (10,812) and coder (43,011), each about two hours long. Two come from the Madsys release [madsys]: freeinference (327,548 requests over 7 days) and chutes (515,817 over 131 days). Blocks are 16 tokens. Our reference is PrefixSim [prefixsim], the simulator behind the trace study in [fancy]. We ran two benchmarks. The first, the PrefixSim grid, runs PrefixSim alone on the six full traces with 8 algorithms, 2 cost models and 9 cache sizes from 4k to 1M blocks; 600 of the 648 planned runs finished. The second, the slice comparison, replays the same requests through our simulator and through PrefixSim on 8 slices (traceA[:4000], traceA[:8000], traceB[:4000], thinking[:3000], coder[:3000], freeinference[:2000], chutes[:2000] and chutes[:5000]) at 0.5x, 1x, 2x, 4x and 8x each slice's peak pinned blocks, for 160 results in all. The peak pinned count is the largest number of blocks held by requests in flight at once, so 1x is the smallest capacity at which our simulator never overflows. Costs are uniform in the slice comparison, so compute saving equals block hit ratio. Bailian records have no end times, so we assign each request a duration of 1 ms plus 30 ms per output token; the Madsys traces carry real completion times. On our side the slice comparison runs the team's `lru` and `fifo` policies. A rerun on 10 Dec 2026 gave the same 160 values as the earlier run with test-only stand-ins.
 
 **Agreement with PrefixSim.** For LRU the two simulators agree from 1x upwards: the difference in compute saving is within 0.025 on every slice, within 0.006 from 2x, and within 0.001 at 8x. Below 1x they diverge deliberately. At 0.5x the gap reaches -0.090 on thinking and -0.122 on coder, because our model keeps every block of a running request pinned and overflows when those blocks do not fit, whereas PrefixSim has no notion of requests overlapping in time. FIFO is slightly higher on our side, by 0.000 to 0.031 from 1x upwards. This is consistent with our cache always keeping a block's parent, while PrefixSim's FIFO can evict a parent and keep its children, but we have not tested that explanation.
 
@@ -287,7 +287,7 @@ The PrefixSim numbers come from the benchmark runs of 23 Nov 2026.
 
 ![Compute saving under the weighted cost](../../experiments/figures/e1_compare_costaware.png)
 
-*Compute saving under the position-weighted cost model. The curve labelled "random" is PrefixSim's `random_compute`, which samples 128 blocks and evicts the one with the lowest cost over recency; it is not a random policy. "Belady" here is `belady_compute`, a sampled heuristic, not a proven optimum.*
+*Compute saving under the position-weighted cost model. The curve labelled "sampled cost/recency" is PrefixSim's `random_compute`, which samples 128 blocks and evicts the one with the lowest cost over recency; it is not a random policy. "Belady" here is `belady_compute`, a sampled heuristic, not a proven optimum.*
 
 **Why the simulators differ.** Ten hand-built sequences replayed in both simulators isolate six modelling differences. D1: we serve a request at its start, PrefixSim at its completion, one request at a time with no time model. D2: we count only the leading run of cached blocks as hits, PrefixSim counts every cached block, even after a miss. D3: we evict only leaves, so the cache stays prefix-closed, whereas PrefixSim may evict any block. D4: we pin every block of every running request, PrefixSim only the arriving request's blocks while it is added. D5 concerns requests larger than the cache. Our simulator admits the blocks that fit and counts the overflowed blocks as misses; PrefixSim skips such a request entirely and leaves it out of every count, so the two hit ratios average over different sets of requests. In the slice comparison this happens only on chutes at 0.5x, where PrefixSim skipped 49 requests on chutes[:2000] and 100 on chutes[:5000]. D6: our recency stamp is the request's start, PrefixSim's is its completion, applied deepest block first. For sequential requests without memory pressure the two LRUs agree exactly, and every gap above traces back to these six differences.
 
@@ -572,7 +572,7 @@ In short:
   Bailian slice we tried (traceA), the increase is at most 14%.
 - The hardened policy removes LFU's stale-count failure on the sequences we tried. It is not better
   than LRU in the worst case. On the trace cells it is higher than LFU on average but lower in 6 of
-  30. The full E2 grid for it is still pending.
+  30. On the E2 grid its worst ratio found is 2.44, against 8.73 for LFU and 2.27 for LRU.
 
 ### E4: what the bad sequences have in common
 
@@ -778,6 +778,22 @@ of 3600 evaluations, 3 restarts and one seed.
 These are lower bounds, and weak ones. Hardened is above LRU in all six cells, and the next table
 shows sequences that the search did not find.
 
+**E2 grid.** The 432 cells of the E2 grid with three or four sessions (immediate reuse, with and
+without overlap, both cost models, lengths 10 to 40), local search at 3600 evaluations
+(`experiments/configs/e6_grid.yaml`). LRU's figures are from Table B of the E2 chapter, over the
+same cells.
+
+| policy | worst ratio found | median | worst without overlap at length 10 / 20 / 40 |
+|---|---|---|---|
+| LFU | 8.73 (96/11) | 2.60 | 3.00 / 5.67 / 8.73 |
+| hardened | 2.44 (470/193) | 1.69 | 1.86 / 2.12 / 2.44 |
+| LRU | 2.27 | 1.61 | |
+
+Hardened's ratio is below LFU's in 409 cells, equal in 20 and above it in 3 (by at most 0.19). It
+is slightly above LRU in both worst case and median. The LFU rows reproduce all ten LFU sequences
+of the E2 handoff file exactly. As above, these are search results, and the search is known to
+miss hardened's worst sequences.
+
 **Fixed sequences.** With m one-session paths and room for m - 1 of them, a repeating sequence
 called `reuse_cycle` is much worse for hardened than for LRU:
 
@@ -811,13 +827,13 @@ LFU on average.
 
 **Answer to the question: only partly.** The change removes LFU's growth with length on the stale
 path above, and for whole paths with m = 3 and 4 its ratio is bounded; elsewhere we only have
-search results. On these 30 cells it costs nothing on average: its mean saving is above both LFU's
+search results, in which the E2 grid's worst falls from 8.73 to 2.44. On these 30 cells it costs nothing on average: its mean saving is above both LFU's
 and LRU's. It is not free cell by cell, since LFU does better in 6, by up to 3.17 points. Against
 LRU it is practically tied on these traces and has a worse exact worst case on the small instances
 above. Nothing here is a strong reason to prefer it to LRU.
 
 The design and the cap were chosen with the help of a search that misses the worst sequences, so we
-do not claim it is the best variant. E6 has no results under delayed reuse or overlap.
+do not claim it is the best variant. E6 has no results under delayed reuse.
 
 ### Deviations from the plan, and what is pending
 
@@ -827,38 +843,37 @@ Deviations:
 - E5 counts patterns under one duration model for Bailian (30 ticks per token); the plan asks for
   two. freeinference is split by session, not by user id.
 - E5's attacker covers two traces and two policies at two capacities.
-- E6 searches six cells with one seed.
+- E6 searches with one seed. Its grid leaves out the two-session universes (every policy has
+  ratio 1 there) and takes LRU from the E2 run instead of repeating it.
 
 Pending:
 
-- **E6 on the full E2 grid** for hardened and LFU (`experiments/configs/e6_grid.yaml`). No result
-  from it is used here. Its ratios will also be search lower bounds.
 - A pattern test whose windows grow with K, so that P1 has power at trace scale, and a null order
   for P2 that keeps sessions bursty. Simulating LFU on the P2 matches to see whether it loses.
 - E4's annotated example sequences, which the plan lists as an output.
 - The attacker on more traces and policies.
-- Hardened under delayed reuse and overlap.
+- Hardened under delayed reuse.
 
 ### Sources
 
 - Results: `experiments/results/e4.jsonl` (150 rows), `e5.jsonl` (240 rows), `e5_attacker.jsonl`
-  (420 rows), `e6.jsonl` (144 rows). The E6 rows are stamped `2c42023+dirty`, that is, they were
+  (420 rows), `e6.jsonl` (144 rows), `e6_grid.jsonl` (864 rows). The `e6.jsonl` rows are stamped `2c42023+dirty`, that is, they were
   written from a tree with uncommitted changes. `e5_attacker.jsonl` is the concatenation of three
   runs, one per slice, kept in `experiments/results/parts/`.
 - Code: `analysis/patterns.py`, `adversary/amplify.py`, `analysis/trace_match.py`,
   `analysis/attacker.py`, `policies/hardened.py`, `analysis/hardened_eval.py` under
   `src/prefixadv/`.
-- Run each of `experiments/configs/{e4,e5,e5_attacker,e6}.yaml` with
+- Run each of `experiments/configs/{e4,e5,e5_attacker,e6,e6_grid}.yaml` with
   `python -m prefixadv.experiments <config> --run`; without `--run` only the figures are redrawn.
 - The positive controls, the round-robin check and the LFU sequence under "What it fixes" were
   computed with the code above, outside the experiment runners; they have no result file.
 - Figures in `experiments/figures/`: `e4_features.pdf`, `e4_amplification.pdf`, `e5_patterns.pdf`,
-  `e5_attacker_requests.pdf`, `e5_attacker_pinned.pdf`, `e6_worst.pdf`, `e6_trace.pdf`.
+  `e5_attacker_requests.pdf`, `e5_attacker_pinned.pdf`, `e6_worst.pdf`, `e6_trace.pdf`, `e6_grid_length.pdf`, `e6_grid_capacity.pdf`.
   `e5_patterns.pdf` shows one setting only: K = 0.5x, P1 window 40, P2 window 20 and count 4.
 
 ## Limitations
 
-**E1.** The slice comparison is provisional: its numbers were produced with test-only stand-in LRU and FIFO policies, and the rerun with the real policies is pending. The algorithm ranking is a statement about PrefixSim's implementations, not ours: it tells us which algorithms do well on real traffic, not that our simulator reproduces each of them.
+**E1.** The algorithm ranking is a statement about PrefixSim's implementations, not ours: it tells us which algorithms do well on real traffic, not that our simulator reproduces each of them.
 
 The slices are small, between 0.4% and 28% of each trace, and always the opening stretch, so they may not represent later traffic. The slice size is bounded by speed: in those runs our Python simulator managed only about 3,300 to 9,100 requests per minute depending on the trace, while PrefixSim was 8 to 45x faster on chutes and 70 to 300x on traceA. The grid is also incomplete. The 48 runs at 4,096 and 8,192 blocks on freeinference and chutes do not exist, because PrefixSim then loads the whole trace into memory and needs over 10 GB, so those panels start at 16k.
 
@@ -884,8 +899,8 @@ is open. The lower-bound family does not use depth: its ratio is the paging boun
 sessions.
 
 **Realism and the hardened policy.** The E5 pattern tests have little or no power on much of the
-data, the attacker was tried on two traces and two policies, and E6's run of the hardened policy
-on the full E2 grid is pending. The gaps of E4 to E6 are listed at the end of their chapter.
+data, the attacker was tried on two traces and two policies, and the hardened policy was not tried
+under delayed reuse. The gaps of E4 to E6 are listed at the end of their chapter.
 
 ## References
 

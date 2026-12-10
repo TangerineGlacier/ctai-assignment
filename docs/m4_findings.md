@@ -15,7 +15,7 @@ In short:
   Bailian slice we tried (traceA), the increase is at most 14%.
 - The hardened policy removes LFU's stale-count failure on the sequences we tried. It is not better
   than LRU in the worst case. On the trace cells it is higher than LFU on average but lower in 6 of
-  30. The full E2 grid for it is still pending.
+  30. On the E2 grid its worst ratio found is 2.44, against 8.73 for LFU and 2.27 for LRU.
 
 ## E4: what the bad sequences have in common
 
@@ -221,6 +221,22 @@ of 3600 evaluations, 3 restarts and one seed.
 These are lower bounds, and weak ones. Hardened is above LRU in all six cells, and the next table
 shows sequences that the search did not find.
 
+**E2 grid.** The 432 cells of the E2 grid with three or four sessions (immediate reuse, with and
+without overlap, both cost models, lengths 10 to 40), local search at 3600 evaluations
+(`experiments/configs/e6_grid.yaml`). LRU's figures are from Table B of the E2 chapter, over the
+same cells.
+
+| policy | worst ratio found | median | worst without overlap at length 10 / 20 / 40 |
+|---|---|---|---|
+| LFU | 8.73 (96/11) | 2.60 | 3.00 / 5.67 / 8.73 |
+| hardened | 2.44 (470/193) | 1.69 | 1.86 / 2.12 / 2.44 |
+| LRU | 2.27 | 1.61 | |
+
+Hardened's ratio is below LFU's in 409 cells, equal in 20 and above it in 3 (by at most 0.19). It
+is slightly above LRU in both worst case and median. The LFU rows reproduce all ten LFU sequences
+of the E2 handoff file exactly. As above, these are search results, and the search is known to
+miss hardened's worst sequences.
+
 **Fixed sequences.** With m one-session paths and room for m - 1 of them, a repeating sequence
 called `reuse_cycle` is much worse for hardened than for LRU:
 
@@ -254,13 +270,13 @@ LFU on average.
 
 **Answer to the question: only partly.** The change removes LFU's growth with length on the stale
 path above, and for whole paths with m = 3 and 4 its ratio is bounded; elsewhere we only have
-search results. On these 30 cells it costs nothing on average: its mean saving is above both LFU's
+search results, in which the E2 grid's worst falls from 8.73 to 2.44. On these 30 cells it costs nothing on average: its mean saving is above both LFU's
 and LRU's. It is not free cell by cell, since LFU does better in 6, by up to 3.17 points. Against
 LRU it is practically tied on these traces and has a worse exact worst case on the small instances
 above. Nothing here is a strong reason to prefer it to LRU.
 
 The design and the cap were chosen with the help of a search that misses the worst sequences, so we
-do not claim it is the best variant. E6 has no results under delayed reuse or overlap.
+do not claim it is the best variant. E6 has no results under delayed reuse.
 
 ## Deviations from the plan, and what is pending
 
@@ -270,31 +286,30 @@ Deviations:
 - E5 counts patterns under one duration model for Bailian (30 ticks per token); the plan asks for
   two. freeinference is split by session, not by user id.
 - E5's attacker covers two traces and two policies at two capacities.
-- E6 searches six cells with one seed.
+- E6 searches with one seed. Its grid leaves out the two-session universes (every policy has
+  ratio 1 there) and takes LRU from the E2 run instead of repeating it.
 
 Pending:
 
-- **E6 on the full E2 grid** for hardened and LFU (`experiments/configs/e6_grid.yaml`). No result
-  from it is used here. Its ratios will also be search lower bounds.
 - A pattern test whose windows grow with K, so that P1 has power at trace scale, and a null order
   for P2 that keeps sessions bursty. Simulating LFU on the P2 matches to see whether it loses.
 - E4's annotated example sequences, which the plan lists as an output.
 - The attacker on more traces and policies.
-- Hardened under delayed reuse and overlap.
+- Hardened under delayed reuse.
 
 ## Sources
 
 - Results: `experiments/results/e4.jsonl` (150 rows), `e5.jsonl` (240 rows), `e5_attacker.jsonl`
-  (420 rows), `e6.jsonl` (144 rows). The E6 rows are stamped `2c42023+dirty`, that is, they were
+  (420 rows), `e6.jsonl` (144 rows), `e6_grid.jsonl` (864 rows). The `e6.jsonl` rows are stamped `2c42023+dirty`, that is, they were
   written from a tree with uncommitted changes. `e5_attacker.jsonl` is the concatenation of three
   runs, one per slice, kept in `experiments/results/parts/`.
 - Code: `analysis/patterns.py`, `adversary/amplify.py`, `analysis/trace_match.py`,
   `analysis/attacker.py`, `policies/hardened.py`, `analysis/hardened_eval.py` under
   `src/prefixadv/`.
-- Run each of `experiments/configs/{e4,e5,e5_attacker,e6}.yaml` with
+- Run each of `experiments/configs/{e4,e5,e5_attacker,e6,e6_grid}.yaml` with
   `python -m prefixadv.experiments <config> --run`; without `--run` only the figures are redrawn.
 - The positive controls, the round-robin check and the LFU sequence under "What it fixes" were
   computed with the code above, outside the experiment runners; they have no result file.
 - Figures in `experiments/figures/`: `e4_features.pdf`, `e4_amplification.pdf`, `e5_patterns.pdf`,
-  `e5_attacker_requests.pdf`, `e5_attacker_pinned.pdf`, `e6_worst.pdf`, `e6_trace.pdf`.
+  `e5_attacker_requests.pdf`, `e5_attacker_pinned.pdf`, `e6_worst.pdf`, `e6_trace.pdf`, `e6_grid_length.pdf`, `e6_grid_capacity.pdf`.
   `e5_patterns.pdf` shows one setting only: K = 0.5x, P1 window 40, P2 window 20 and count 4.
