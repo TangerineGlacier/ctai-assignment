@@ -31,7 +31,7 @@ supported by `dp`, `gap` and `brute`, cross-checked in `tests/test_delayed.py`.
    (each variable covers a run of consecutive starts), which is totally unimodular, so the LP
    optimum is already integral. `gap.opt_cost` solves the LP and falls back to the integer
    program only if the value is ever fractional (it never has been).
-3. **Trace scale uses `opt_bounds`.** On every real slice tried the bounds met, which proves OPT.
+3. **Trace scale uses `opt_bounds`.** On six of the seven real-slice settings below the bounds met, which proves OPT; on the seventh they were 0.005% apart.
 4. **CP-SAT stays out of the dependencies.** OR-Tools CP-SAT on the same gap program is 2–4×
    faster than `gap` on the largest leaf-only cases, but it is a new dependency, uses every core
    and is slower on holes. It is available in the benchmark through `uv run --with ortools`; add it
@@ -97,7 +97,7 @@ blocks, uniform cost):
 | Mooncake conversation, 8,000 requests, 1× / 4× | 60,657 | over 60 s for both | 19 s / 6 s, proven | 1.109 / 1.286 |
 | Bailian traceA, 2,000 requests, 1× / 4× | 58,637 | cpsat 18 s; gap over 60 s | 19 s / 2 s, proven | 1.146 / 1.112 |
 
-LRU pays 1–29% more than OPT on these slices. Real traffic is mild; large ratios have to come
+LRU pays 8–29% more than OPT on these slices. Real traffic is mild; large ratios have to come
 from adversarial sequences.
 
 ## Reproduce

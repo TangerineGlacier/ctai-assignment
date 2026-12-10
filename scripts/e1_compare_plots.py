@@ -37,7 +37,7 @@ COLOR = {"lru": "#2a78d6", "fifo": "#eb6834", "lfu": "#1baf7a", "gdsf_compute": 
 LABEL = {
     "belady": "Belady (offline best)", "belady_compute": "Belady (offline best)",
     "lru": "LRU", "fifo": "FIFO", "lfu": "LFU", "random": "random",
-    "random_compute": "random", "gdsf_compute": "GDSF (cost-aware)",
+    "random_compute": "sampled cost/recency", "gdsf_compute": "GDSF (cost-aware)",
 }
 # peak pinned blocks per trace, from docs/concurrency.md (Madsys: its first 20k / 40k requests)
 NEEDS = {"traceA": 33_649, "traceB": 13_270, "thinking": 36_932, "coder": 70_706,

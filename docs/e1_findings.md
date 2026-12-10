@@ -245,8 +245,9 @@ Across all cache sizes, GDSF minus LRU:
 
 - **GDSF helps modestly.** It is ahead of LRU on average on five of six traces, by at most 0.029,
   and it can lose at some sizes (down to -0.026 on freeinference).
-- **Plain random is as good as LRU here.** Its average difference from LRU is between -0.003 and
-  +0.023. Under the weighted cost, LRU has no clear edge over choosing at random.
+- **The column labelled "random" is not a random policy.** It is PrefixSim's `random_compute`,
+  which samples 128 blocks and evicts the one with the lowest cost over recency. Its average
+  difference from LRU is between -0.003 and +0.023.
 - **The weighted cost changes the numbers, not the ranking story.** LRU's saving at 65k is lower
   than under uniform cost on four traces (by 0.033 to 0.064) and higher on coder (+0.016) and
   freeinference (+0.008).
@@ -354,7 +355,7 @@ the two changes that would help most.
   PrefixSim loads the whole trace into memory when the cache is smaller than the trace's largest
   request, which needs over 10 GB. Those panels start at 16k.
 - **Nothing here is about worst cases.** That needs the exact optimum and the adversary search
-  (E2 to E4), which are not built yet.
+  (E2 to E4, `docs/report/`).
 
 ## Reproduce
 
