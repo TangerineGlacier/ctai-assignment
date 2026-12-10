@@ -152,7 +152,7 @@ def read_lcp(
 ) -> tuple[Universe, list[TimedRequest]]:
     """Read an lcp (or .lcp.zst) trace, streaming. Times are microseconds, floored to ticks of
     `tick_us`. Block ids are already dense and positional, so the universe follows from the
-    request chains.
+    request chains. `TimedRequest.user` is the record's user_id, 0 when the trace has none.
 
     A request whose start and completion fall in the same tick lasts one tick, so ends always
     come after starts. `limit` reads only the first n requests, for trying things out; a full
@@ -183,7 +183,8 @@ def read_lcp(
                 break
             if len(rec_bytes) != _LCP_REQ.size:
                 raise ValueError(f"{path}: truncated request record")
-            start_us, complete_us, _, _, _, _, _, n_blocks, _, out_len, _, _ = _LCP_REQ.unpack(
+            # offsets 0, 8, ...: start, complete, 3 chat fields, session, user (44), n_blocks, ...
+            start_us, complete_us, _, _, _, _, user, n_blocks, _, out_len, _, _ = _LCP_REQ.unpack(
                 rec_bytes
             )
             body = stream.read(n_blocks * _LCP_BLOCK.size)
@@ -200,7 +201,7 @@ def read_lcp(
             total_blocks += n_blocks
             start = start_us // tick_us
             end = max(complete_us // tick_us, start + 1)
-            seq.append(TimedRequest(tuple(blocks), start, end, out_len))
+            seq.append(TimedRequest(tuple(blocks), start, end, out_len, user))
 
         read_to_end = limit is None or len(seq) < limit
         if limit is None:
