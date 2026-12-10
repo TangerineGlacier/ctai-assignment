@@ -97,7 +97,8 @@ def run_prefixsim(
     skipped: dict[int, dict[str, int]] = {}
     for res in results:
         skipped.setdefault(int(res["cache_size"]), {})[str(res["algo"])] = int(res["n_req_skipped"])
-    return [e1.prefixsim_row(name, res) for res in results], skipped
+    # as in e1.run_config: PrefixSim has no delayed reuse (docs/delayed_reuse.md)
+    return [{**e1.prefixsim_row(name, res), "reuse": "immediate"} for res in results], skipped
 
 
 def have_prefixsim() -> bool:
