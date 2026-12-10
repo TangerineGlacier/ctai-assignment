@@ -1,6 +1,6 @@
 # Adversarial search, E2, E3 and E7 (draft)
 
-Draft for Sreevatsan, owned by Tejas. Started 9 Dec 2026. The method sections and the E2, E3 and E7 results are complete; the results come from the core run of 9 Dec. The lower-bound family is not started.
+Draft for Sreevatsan, owned by Tejas. Started 9 Dec 2026. All sections are drafted: the method, the E2, E3 and E7 results (from the core run of 9 Dec), and the LRU lower-bound family.
 
 ## Policies under test
 
@@ -130,16 +130,38 @@ This agrees with the plan's first check, but E3 suggests much of the drop comes 
 
 ## Lower-bound family for LRU
 
-*Not started.* The classical baseline and the plan are in `docs/report.md` §1.4 (Vyoman). Two starting points for a prefix-specific family:
+**The cycle family.** Take m sessions of depth D below a shared prefix of length s, and a cache that holds the prefix and every session but one: K = s + (m − 1)D. Request the sessions' full paths in a cycle, 1, 2, …, m, 1, 2, …, one at a time, n requests in all. Every request uses the prefix, so the prefix is never evicted and each session acts like one page of size D in classical paging with m pages and m − 1 slots. Let P be the cost of the prefix and S the cost of one session's D blocks.
 
-- **The worst E2 sequences for LRU.** If they repeat a cycle, they can be parametrised by K or by the number of sessions.
-- **The construction in [randomization] (Appendix C.1).** Paths share a prefix of length L − 1 and differ in their last block, and are requested in a loop of K − L + 2. Leaf LRU then misses about K − L + 1 times per phase, where OPT misses about once. (We read this from a summary of the appendix; check the paper's exact statement before citing it.)
+- LRU always evicts the session that is requested next, so it misses every block of every request: cost_LRU = P + nS.
+- OPT misses whole sessions as Belady does on pages: after m − 1 cold misses, it misses once every m − 1 requests. So cost_OPT = P + F·S with F = (m − 1) + ⌈(n − m + 1)/(m − 1)⌉.
+- Hence cost_LRU / cost_OPT → **m − 1 = (K − s)/D** as n grows, for any cost model c(d) = a + bd.
+
+These closed forms equal the simulator and the exact OPT solvers on all 180 cases we checked: m from 2 to 6, D ∈ {1, 2, 4}, s ∈ {0, 2}, n up to 8m, both cost models, universes up to 26 blocks (`scripts/lower_bound.py`, `tests/test_lower_bound.py`). The OPT count is the classical Belady count. We have not written a proof that it carries over to the prefix model, only this numerical check.
+
+**Depth does not help the adversary here.** The ratio does not depend on D: a session of depth D behaves exactly like one page, and the bound is the paging bound in units of sessions. With D = 1 the family is the construction of [randomization] (paths that share a prefix and differ in their last block), and m − 1 = K − s is their leaf-LRU lower bound K − L + 1 with L = s + 1. Deeper sessions give the adversary a larger cache to work with but no larger ratio.
+
+**Local search does not beat it.** On six instances of the family (m ∈ {3, 4}, D ∈ {1, 2, 4}, s ∈ {0, 2}, n = 8m), local search with 3 × 20,000 evaluations always came out slightly below the cycle (for example 20/11 = 1.818 against 24/13 = 1.846 for m = 3, D = 2), and the sequences it settled on were visibly cycles over the sessions. So on these instances the cycle family is, as far as our search can tell, the worst case.
+
+**Every deterministic policy, but not the randomised ones.** On the cycle, FIFO, LFU and cost_aware also miss every request, so they reach exactly LRU's ratio. The randomised policies do much better and grow slowly (Table D, Figure `experiments/figures/lower_bound_cycle.pdf`), in line with [randomization]'s logarithmic bound for RLT against the linear bound for leaf LRU.
+
+| m | limit m − 1 | LRU = FIFO = LFU = cost_aware | random_leaf | random |
+|---|---|---|---|---|
+| 3 | 2 | 1.920 | 1.464 | 1.315 |
+| 4 | 3 | 2.667 | 1.695 | 1.408 |
+| 5 | 4 | 3.478 | 1.891 | 1.506 |
+| 6 | 5 | 4.000 | 1.965 | 1.481 |
+| 8 | 7 | 5.120 | 2.085 | 1.503 |
+
+*Table D. Ratio on the cycle family with D = 2, s = 0 and n = 16m. Randomised policies: mean over 300 fresh seeds. The deterministic ratios approach m − 1 as n grows; at n = 16m they are still below it.*
+
+**What is still open.** Whether some other pattern (partial paths, overlap, or a depth-dependent cost that rewards deep misses) beats m − 1 when sessions are deep. The two-session result in E2 (ratio 1 for every policy) is the m = 2 end of this family, where m − 1 = 1.
 
 ## Sources for the numbers
 
 - Table A: `python scripts/baseline_table.py` at commit 1c71ea5; seed 0.
 - Tables B and C and the E7 counts: `python -m prefixadv.experiments experiments/configs/{e2,e3,e7}.yaml --run`, run 9 Dec 2026. Results are in `experiments/results/`, one row per cell. E2 was interrupted by a reboot and resumed: 463 rows carry commit 1c71ea5 and 3,281 carry 0a36488, which differ only in the resume step of the runner, not in the search or the scoring.
 - The two-session check: an exhaustive enumeration over every sequence of length 4–6 (script not yet in the repo; it takes about 20 s).
+- Lower-bound family, Table D and its figure: `python scripts/lower_bound.py` (about 13 s), which first checks the closed forms against the exact solvers.
 - Timings used for the grid choice: local search on this machine (20 logical cores), measured 8–9 Dec.
 
 ## References to add or check
