@@ -2,10 +2,8 @@
 
 Ten small timed sequences, replayed in our simulator and in PrefixSim, LRU and FIFO.
 
-> **Provisional: our side uses test-only stand-ins.** The real `lru` and `fifo` policies
-> (Tejas) are not written yet, so our column runs `RefLRU`/`RefFIFO` from
-> `tests/reference.py`. The script switches to the registered policies by itself once they
-> exist; rerun it then.
+> Our column runs the registered `lru` and `fifo` policies. Rerun on 10 Dec 2026: every number
+> in the version 1 results table is the same as with the earlier test-only stand-ins.
 >
 > **The PrefixSim side is checked against the real binary.** The script runs a ~40-line Python
 > model of PrefixSim's serve loop (`emulate_prefixsim`, written from
@@ -216,6 +214,40 @@ Indices are in file order:
   3 hits instead of 4 (C7's D4, seen from the other side).
 - request 12 under FIFO (ours 3 hits, PrefixSim 2): FIFO's structural eviction (C2/C3, D3).
 
+## Parity under delayed reuse (version 2, plan V2)
+
+The same ten cases with `reuse="delayed"`: a block is reusable only once the request that computed
+it has ended (rules 5′ and 10–14, `docs/delayed_reuse.md`). PrefixSim has no setting for this, so
+its column is the same as above. Run on 10 Dec 2026 with
+`python scripts/prefixsim_parity.py --delayed`. LRU and FIFO give the same version 2 numbers on every case.
+
+| case | ours v1 h/m | ours v2 h/m/ovf | v2 hits per request | PrefixSim h/m/skip (lru; fifo) | cost v1 → v2 | PrefixSim cost (lru; fifo) |
+|---|---|---|---|---|---|---|
+| C1 | 5/6 | 5/6/0 | 0,2,3,0 | 5/6/0 | 6 → 6 | 6 |
+| C2 | 4/9 | 4/9/0 | 0,0,2,1,1 | 4/9/0; 3/10/0 | 9 → 9 | 9; 10 |
+| C3 | 5/4 | 5/4/0 | 0,1,2,0,2 | 5/4/0; 4/5/0 | 4 → 4 | 4; 5 |
+| C4 | 0/8 | 0/8/0 | 0,0,0,0 | 2/6/0 | 8 → 8 | 6 |
+| C5 | 2/3 | **0/5**/0 | 0,0 | 2/3/0 | 3 → **5** | 3 |
+| C6 | 2/4 | **0/6**/0 | 0,0 | 2/4/0 | 4 → **6** | 4 |
+| C7 | 0/6 | 0/6/4 | 0,0,0 | 2/4/0 | 6 → 6 | 4 |
+| C8 | 4/4 | 4/4/2 | 0,2,2 | 0/2/2 | 4 → 4 | 2 |
+| C9 | 5/5 | 5/5/0 | 0,1,2,0,2 | 5/5/0 | 10 → 10 | 10; 8 |
+| C10 | 30/8 | **24/14**/1 | 0,0,2,1,2,2,1,1,1,4,3,3,3,1 | 29/9/0; 28/10/0 | 8 → **14** | 9; 10 |
+
+- **Only the overlapping cases that share blocks change: C5, C6 and C10.** Sequential cases are
+  identical, as they must be, because every request ends before the next starts. C4, C7 and C8
+  have no overlapping requests that share a block.
+- **C5 and C6.** The second request starts while the first is still computing the shared blocks,
+  so it computes them again. PrefixSim still credits two hits, because it matches at completion
+  time (D1).
+- **C10.** Six hits are lost to the same effect. Version 1 was one hit *above* PrefixSim here;
+  version 2 is four to five hits *below* it.
+- **So version 2 does not bring us closer to PrefixSim.** PrefixSim's "reusable at completion"
+  orders requests by completion but serves each one there, so a request sees blocks finished after
+  it started. Version 2 matches engines that look up the prefix when a request starts
+  (`docs/delayed_reuse.md`), which PrefixSim does not model. Do not use PrefixSim as a reference
+  for version 2 numbers.
+
 ## Takeaways for using PrefixSim as a cross-check
 
 - For **sequential traces under LRU**, the two simulators should agree exactly (C1, C2, C3 and
@@ -225,5 +257,5 @@ Indices are in file order:
 - Any trace with overlapping requests will differ, because the two simulators answer different
   questions (D1, D4). PrefixSim has no concurrency and replays in completion order. Ours has
   concurrency and reuses immediately at the start. Neither models a block that is computed but
-  not yet reusable; that is the version 2 question in `docs/delayed_reuse.md`.
+  not yet reusable; that is our version 2, compared below.
 - Compare ratios only after comparing `n_req_skipped` (PrefixSim) with `overflow_blocks` (ours).

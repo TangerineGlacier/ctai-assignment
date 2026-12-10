@@ -113,9 +113,9 @@ def our_cost_model(cost: tuple[int, int]) -> CostModel:
     return CostModel(a - b, b)
 
 
-def run_ours(case: Case, policy: str) -> SimResult:
+def run_ours(case: Case, policy: str, reuse: str = "immediate") -> SimResult:
     uni = build_universe(r.blocks for r in case.seq)
-    inst = Instance(uni, case.capacity, our_cost_model(case.cost))
+    inst = Instance(uni, case.capacity, our_cost_model(case.cost), reuse)
     return simulate(our_policy(policy), case.seq, inst, check=True)
 
 
@@ -222,9 +222,11 @@ def run_prefixsim(case: Case, slug: str) -> dict[str, dict[str, float]]:
 # --- report --------------------------------------------------------------------------------
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    reuse = "delayed" if "--delayed" in (argv or []) else "immediate"
     have_bin = (BIN / "prefixsim").exists() and (BIN / "traceConvLLM").exists()
     stand_in = [p for p in ("lru", "fifo") if p not in available()]
+    print(f"reuse on our side: {reuse}")
     print(f"our policies: {'stand-ins RefLRU/RefFIFO' if stand_in else 'registered lru/fifo'}"
           f"{' (provisional)' if stand_in else ''}")  # fmt: skip
     print(f"prefixsim binary: {'found' if have_bin else 'not built, column shows n/a'}\n")
@@ -237,7 +239,7 @@ def main() -> int:
     for case in CASES:
         real = run_prefixsim(case, case.name.split()[0]) if have_bin else {}
         for policy in ("lru", "fifo"):
-            ours = run_ours(case, policy)
+            ours = run_ours(case, policy, reuse)
             emu = emulate_prefixsim(case.seq, case.capacity, policy, case.cost)
             per_emu = ",".join("-" if h is None else str(h) for h in emu.per_request_hits)
             per_ours = ",".join(map(str, our_per_request_hits(case, ours)))
@@ -261,4 +263,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
