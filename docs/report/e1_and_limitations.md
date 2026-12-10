@@ -57,8 +57,8 @@ Savings at a given multiple are lower at 10 ms because the cache is smaller in b
 **Mooncake.** The Mooncake traces [Mooncake] are not among the six above. We use them in two
 places: the OPT scaling runs in the problem chapter, and `experiments/configs/e1_mooncake.yaml`,
 which runs our six policies on four Mooncake traces (conversation, toolagent, synthetic and
-arxiv) at 0.5x to 8x their peak pinned blocks (figures `e1_mooncake_saving.pdf` and
-`e1_mooncake_saving_vs_lru.pdf`). The delayed-reuse rerun of these traces is in the next chapter.
+arxiv) at 0.5x to 8x their peak pinned blocks. Its figures are not reproduced here; they are the
+`e1_mooncake_saving*` files in `experiments/figures/`. The delayed-reuse rerun of these traces is in the next chapter.
 
 ![Compute saving against cache size per policy, E1 configuration](../../experiments/figures/e1_saving.pdf)
 

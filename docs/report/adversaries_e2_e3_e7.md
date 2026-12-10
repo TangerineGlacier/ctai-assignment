@@ -137,7 +137,7 @@ E4, E6 and E7 remain built on the core grid's `e2.jsonl`.
 - **the plan §6.4 instance:** 3 × 4, K = 6, length 20.
 - **larger:** 4 sessions of depth 4 under a shared prefix of 2 (18 blocks), K = 11, length 20.
 
-random_search, local_search, beam and mcts run at budgets of 10², 10³, 10⁴ and 10⁵ evaluations with 10 search seeds each. cruel and exhaustive depend on neither the budget nor the seed, so each runs once per instance; they are flat lines in the figures. In all, 1,936 runs. The figures (`experiments/figures/e3_evaluations_lru.pdf`, `e3_evaluations_lfu.pdf`) show the mean over the 10 seeds, with a band from the worst seed to the best.
+random_search, local_search, beam and mcts run at budgets of 10², 10³, 10⁴ and 10⁵ evaluations with 10 search seeds each. cruel and exhaustive depend on neither the budget nor the seed, so each runs once per instance; they are flat lines in the figures. In all, 1,936 runs. Figures `experiments/figures/e3_evaluations_lru.pdf` and `e3_evaluations_lfu.pdf` show the mean over the 10 seeds, with a band from the worst seed to the best.
 
 **Results on the smallest instance: every method reaches the true maximum.** Exhaustive search finds 7/5 for LRU and 3/2 for LFU, the same with and without overlap. Without overlap, local search reaches it on every seed from 10³ evaluations (7 of 10 seeds for LRU at 10²), and beam and MCTS by 10⁴. With overlap, local search needs 10⁴ (8 of 10 for LRU at 10³), MCTS 10⁴ for LRU and 10⁵ for LFU, and beam 10⁵. cruel finds 6/5. So on an instance where we know the answer, the searches find it, and a search that has stopped improving is a reasonable sign that it is close.
 

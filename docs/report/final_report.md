@@ -310,8 +310,8 @@ Savings at a given multiple are lower at 10 ms because the cache is smaller in b
 **Mooncake.** The Mooncake traces [Mooncake] are not among the six above. We use them in two
 places: the OPT scaling runs in the problem chapter, and `experiments/configs/e1_mooncake.yaml`,
 which runs our six policies on four Mooncake traces (conversation, toolagent, synthetic and
-arxiv) at 0.5x to 8x their peak pinned blocks (figures `e1_mooncake_saving.pdf` and
-`e1_mooncake_saving_vs_lru.pdf`). The delayed-reuse rerun of these traces is in the next chapter.
+arxiv) at 0.5x to 8x their peak pinned blocks. Its figures are not reproduced here; they are the
+`e1_mooncake_saving*` files in `experiments/figures/`. The delayed-reuse rerun of these traces is in the next chapter.
 
 ![Compute saving against cache size per policy, E1 configuration](../../experiments/figures/e1_saving.pdf)
 
@@ -477,7 +477,7 @@ E4, E6 and E7 remain built on the core grid's `e2.jsonl`.
 - **the plan §6.4 instance:** 3 × 4, K = 6, length 20.
 - **larger:** 4 sessions of depth 4 under a shared prefix of 2 (18 blocks), K = 11, length 20.
 
-random_search, local_search, beam and mcts run at budgets of 10², 10³, 10⁴ and 10⁵ evaluations with 10 search seeds each. cruel and exhaustive depend on neither the budget nor the seed, so each runs once per instance; they are flat lines in the figures. In all, 1,936 runs. The figures (`experiments/figures/e3_evaluations_lru.pdf`, `e3_evaluations_lfu.pdf`) show the mean over the 10 seeds, with a band from the worst seed to the best.
+random_search, local_search, beam and mcts run at budgets of 10², 10³, 10⁴ and 10⁵ evaluations with 10 search seeds each. cruel and exhaustive depend on neither the budget nor the seed, so each runs once per instance; they are flat lines in the figures. In all, 1,936 runs. Figures `experiments/figures/e3_evaluations_lru.pdf` and `e3_evaluations_lfu.pdf` show the mean over the 10 seeds, with a band from the worst seed to the best.
 
 **Results on the smallest instance: every method reaches the true maximum.** Exhaustive search finds 7/5 for LRU and 3/2 for LFU, the same with and without overlap. Without overlap, local search reaches it on every seed from 10³ evaluations (7 of 10 seeds for LRU at 10²), and beam and MCTS by 10⁴. With overlap, local search needs 10⁴ (8 of 10 for LRU at 10³), MCTS 10⁴ for LRU and 10⁵ for LFU, and beam 10⁵. cruel finds 6/5. So on an instance where we know the answer, the searches find it, and a search that has stopped improving is a reasonable sign that it is close.
 
@@ -1208,7 +1208,7 @@ Where each number in the report comes from. Result files are in `experiments/res
 in `experiments/configs/` and figures in `experiments/figures/`. A config runs with
 `python -m prefixadv.experiments <config> --run`; without `--run` only its figures are redrawn.
 
-### E1: validating the simulator on real traces
+### E1 sources
 
 - Request counts: docs/concurrency.md (concurrency table and Madsys notes); days and block size: docs/e1_findings.md ("What was run", terms).
 - Grid and slice benchmark sizes (8, 2, 9, 648, 600, 160, slice names, 0.5x to 8x): docs/e1_findings.md ("What was run"); experiments/results/e1_slices_meta.json; line counts of e1_prefixsim.jsonl (600) and e1_slices.jsonl (160).
@@ -1220,7 +1220,7 @@ in `experiments/configs/` and figures in `experiments/figures/`. A config runs w
 - E1 limitations (last chapter): docs/e1_findings.md (Limits, sections 5 and 6) and docs/concurrency.md (sensitivity table, throughput).
 - GDSF against LRU under uniform cost (30 of 50) and the `random_compute` rule: experiments/results/e1_prefixsim.jsonl; external/PrefixSim, RandomCompute.c.
 
-### Delayed reuse on real traces (version 2)
+### Delayed-reuse trace runs
 
 - Runs: `experiments/configs/e1_delayed.yaml` and `e1_mooncake_delayed.yaml`, with results in
   `e1_delayed.jsonl` and `e1_mooncake_delayed.jsonl`. The version 1 column agrees with the LRU
@@ -1228,7 +1228,7 @@ in `experiments/configs/` and figures in `experiments/figures/`. A config runs w
 - Source notes: `docs/e1_findings.md` ("Version 2: delayed reuse"). The PrefixSim comparison
   under delayed reuse is in `docs/prefixsim_parity.md`.
 
-### Theorem 3 and the cycle family
+### Theorem 3 and cycle-family checks
 
 - Check 1, Theorem 3's OPT formula against the exact solvers (4,860 cases):
   `python scripts/check_theorem3.py` (about 15 s). It also checks the DP, counts the cases where
@@ -1237,7 +1237,7 @@ in `experiments/configs/` and figures in `experiments/figures/`. A config runs w
   then Table D and its figure: `python scripts/lower_bound.py` (about 13 s).
 - Tests: `tests/test_lower_bound.py`.
 
-### E2, E3 and E7
+### E2, E3 and E7 runs
 
 - The E2, E3 and E7 result files are committed in `experiments/results/` (`e2.jsonl`, `e3.jsonl`, `e7.jsonl`). Tables B, C and E and the counts in the E7 bullets were rechecked against them on 10 Dec 2026, and every value matches.
 - Table B′: `python -m prefixadv.experiments experiments/configs/e2_full.yaml --run`, run 11 Dec 2026 at commit ed0ab63 (24,192 rows in `experiments/results/e2_full.jsonl`). The cells were run in parallel on rented CPU containers with the same Python and locked package versions, then written in cell order as the runner writes them; 40 sampled cells rerun locally gave identical rows, and the 5,616 cells shared with `e2.jsonl` match it apart from the commit stamp and timings (and a `holes: false` field the runner now writes).
@@ -1249,7 +1249,7 @@ in `experiments/configs/` and figures in `experiments/figures/`. A config runs w
 - Lower-bound family, Table D and its figure: `python scripts/lower_bound.py` (about 13 s), which first checks the closed forms against the exact solvers.
 - Timings used for the grid choice: local search on this machine (20 logical cores), measured 8–9 Dec.
 
-### E4 to E6
+### E4 to E6 runs
 
 - Results: `experiments/results/e4.jsonl` (900 rows), `e5.jsonl` (240 rows), `e5_tpt10.jsonl`
   (160 rows), `e5_attacker.jsonl` (420 rows), `e5_attacker_bailian.jsonl` (878 rows), `e5_attacker_hardened.jsonl` (649 rows),
@@ -1275,7 +1275,7 @@ in `experiments/configs/` and figures in `experiments/figures/`. A config runs w
   `e5_attacker_hardened_requests.pdf`, `e5_attacker_hardened_pinned.pdf`, `e6_grid_delayed_length.pdf`, `e6_worst.pdf`, `e6_trace.pdf`, `e6_grid_length.pdf`, `e6_grid_capacity.pdf`.
   `e5_patterns.pdf` shows one setting only: K = 0.5x, P1 window 40, P2 window 20 and count 4.
 
-### Stretch B
+### Stretch B runs
 
 `experiments/results/holes.jsonl` (8,736 rows, commit 6ac5d66; config
 `experiments/configs/holes.yaml`), figures `experiments/figures/holes_ratio.pdf` and

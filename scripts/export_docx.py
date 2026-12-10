@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "docs" / "report"
 FIGURES = ROOT / "experiments" / "figures"
 sys.path.insert(0, str(ROOT / "scripts"))
-from export_report import place_figures
+from export_report import number_figures, place_figures
 
 TITLE = "Adversarial Stress-Testing of Prefix-Cache Eviction"
 AUTHORS = "Komandur Sridhar Sreevatsan, Vyoman Jain, Tejas Prasad and Nishumbh Shah"
@@ -154,7 +154,7 @@ def assemble() -> str:
     body = report[report.index("## Problem, model and algorithms") :]
     refs = body.index("\n## References")
     body = apa(body[:refs]) + "\n"
-    body = place_figures(body).replace("∎", "■")  # a proof mark that prints
+    body = number_figures(place_figures(body)).replace("∎", "■")  # a proof mark that prints
     # a wrapped line that starts with "30. " is text, not a numbered list item
     body = re.sub(r"^(\s+)(\d+)\. ", r"\1\2\\. ", body, flags=re.MULTILINE)
     # pandoc needs a blank line before a list that follows a paragraph
@@ -171,8 +171,11 @@ def assemble() -> str:
     )
     front = (REPORT / "front_matter.md").read_text()
     abstract, intro = front.split("\n## Introduction", 1)
+    # APA puts appendices after the references
+    body, appendix = body.split("\n## Reproducibility\n", 1)
     parts = [title, PAGE_BREAK, abstract, PAGE_BREAK, "## Introduction" + intro, body,
-             (REPORT / "conclusion.md").read_text(), PAGE_BREAK, references]  # fmt: skip
+             (REPORT / "conclusion.md").read_text(), PAGE_BREAK, references, PAGE_BREAK,
+             "## Appendix: Reproducibility\n" + appendix]  # fmt: skip
     text = "\n\n".join(parts)
     # APA levels: chapters are level 1, sections 2, subsections 3
     return re.sub(r"^(#{2,4}) ", lambda m: "#" * (len(m[1]) - 1) + " ", text, flags=re.MULTILINE)

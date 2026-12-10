@@ -4,7 +4,7 @@ Where each number in the report comes from. Result files are in `experiments/res
 in `experiments/configs/` and figures in `experiments/figures/`. A config runs with
 `python -m prefixadv.experiments <config> --run`; without `--run` only its figures are redrawn.
 
-## E1: validating the simulator on real traces
+## E1 sources
 
 - Request counts: docs/concurrency.md (concurrency table and Madsys notes); days and block size: docs/e1_findings.md ("What was run", terms).
 - Grid and slice benchmark sizes (8, 2, 9, 648, 600, 160, slice names, 0.5x to 8x): docs/e1_findings.md ("What was run"); experiments/results/e1_slices_meta.json; line counts of e1_prefixsim.jsonl (600) and e1_slices.jsonl (160).
@@ -16,7 +16,7 @@ in `experiments/configs/` and figures in `experiments/figures/`. A config runs w
 - E1 limitations (last chapter): docs/e1_findings.md (Limits, sections 5 and 6) and docs/concurrency.md (sensitivity table, throughput).
 - GDSF against LRU under uniform cost (30 of 50) and the `random_compute` rule: experiments/results/e1_prefixsim.jsonl; external/PrefixSim, RandomCompute.c.
 
-## Delayed reuse on real traces (version 2)
+## Delayed-reuse trace runs
 
 - Runs: `experiments/configs/e1_delayed.yaml` and `e1_mooncake_delayed.yaml`, with results in
   `e1_delayed.jsonl` and `e1_mooncake_delayed.jsonl`. The version 1 column agrees with the LRU
@@ -24,7 +24,7 @@ in `experiments/configs/` and figures in `experiments/figures/`. A config runs w
 - Source notes: `docs/e1_findings.md` ("Version 2: delayed reuse"). The PrefixSim comparison
   under delayed reuse is in `docs/prefixsim_parity.md`.
 
-## Theorem 3 and the cycle family
+## Theorem 3 and cycle-family checks
 
 - Check 1, Theorem 3's OPT formula against the exact solvers (4,860 cases):
   `python scripts/check_theorem3.py` (about 15 s). It also checks the DP, counts the cases where
@@ -33,7 +33,7 @@ in `experiments/configs/` and figures in `experiments/figures/`. A config runs w
   then Table D and its figure: `python scripts/lower_bound.py` (about 13 s).
 - Tests: `tests/test_lower_bound.py`.
 
-## E2, E3 and E7
+## E2, E3 and E7 runs
 
 - The E2, E3 and E7 result files are committed in `experiments/results/` (`e2.jsonl`, `e3.jsonl`, `e7.jsonl`). Tables B, C and E and the counts in the E7 bullets were rechecked against them on 10 Dec 2026, and every value matches.
 - Table B′: `python -m prefixadv.experiments experiments/configs/e2_full.yaml --run`, run 11 Dec 2026 at commit ed0ab63 (24,192 rows in `experiments/results/e2_full.jsonl`). The cells were run in parallel on rented CPU containers with the same Python and locked package versions, then written in cell order as the runner writes them; 40 sampled cells rerun locally gave identical rows, and the 5,616 cells shared with `e2.jsonl` match it apart from the commit stamp and timings (and a `holes: false` field the runner now writes).
@@ -45,7 +45,7 @@ in `experiments/configs/` and figures in `experiments/figures/`. A config runs w
 - Lower-bound family, Table D and its figure: `python scripts/lower_bound.py` (about 13 s), which first checks the closed forms against the exact solvers.
 - Timings used for the grid choice: local search on this machine (20 logical cores), measured 8–9 Dec.
 
-## E4 to E6
+## E4 to E6 runs
 
 - Results: `experiments/results/e4.jsonl` (900 rows), `e5.jsonl` (240 rows), `e5_tpt10.jsonl`
   (160 rows), `e5_attacker.jsonl` (420 rows), `e5_attacker_bailian.jsonl` (878 rows), `e5_attacker_hardened.jsonl` (649 rows),
@@ -71,7 +71,7 @@ in `experiments/configs/` and figures in `experiments/figures/`. A config runs w
   `e5_attacker_hardened_requests.pdf`, `e5_attacker_hardened_pinned.pdf`, `e6_grid_delayed_length.pdf`, `e6_worst.pdf`, `e6_trace.pdf`, `e6_grid_length.pdf`, `e6_grid_capacity.pdf`.
   `e5_patterns.pdf` shows one setting only: K = 0.5x, P1 window 40, P2 window 20 and count 4.
 
-## Stretch B
+## Stretch B runs
 
 `experiments/results/holes.jsonl` (8,736 rows, commit 6ac5d66; config
 `experiments/configs/holes.yaml`), figures `experiments/figures/holes_ratio.pdf` and
