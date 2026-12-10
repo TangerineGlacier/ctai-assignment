@@ -68,7 +68,7 @@ blocks × requests variables to about one per block access (on a 2,000-request B
 second and the gap ILP 440; at 6 × 6 the order reverses (13 against 1,283). Past about 48 blocks
 the DP is unusable, while the gap ILP solves 128 sessions × depth 16 × 2,560 requests in 38 s.
 
-On the seven real-slice settings in `docs/opt_solvers.md` (Mooncake and Bailian traceA) the LP
+On the seven real-slice settings in `docs/opt_solvers.md` (Mooncake [Mooncake] and Bailian traceA [bailian]) the LP
 bounds met on six, which proves OPT there, and were 0.005% apart on the seventh. LRU paid 8–29%
 more than OPT on them. That is small next to the ratios of the adversarial sequences below.
 Version 2 is solved by the DP, the gap ILP and brute force, cross-checked on random instances.

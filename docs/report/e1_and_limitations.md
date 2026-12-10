@@ -72,7 +72,10 @@ E1 measures average behaviour on real traffic and says nothing about worst cases
 
 **The model.** End times are inputs and do not react to hits, we model no scheduler, and the cache
 is a single tree of equal-sized blocks. The mapping to SGLang and vLLM rests on reading their
-source, not on measurements against a running engine.
+source, not on measurements against a running engine. The plan's stretch goal A, cache-dependent
+timing (end times computed from prefill and decode time, so that a miss keeps a request in flight
+longer), was not done, so we cannot say whether the worst sequences survive once timing reacts to
+the cache.
 
 **Worst cases.** Apart from the exhaustive search on E3's smallest instance and the proved cycle
 family, every adversarial ratio is a lower bound found by a heuristic search on small universes
@@ -92,8 +95,9 @@ under delayed reuse. The gaps of E4 to E6 are listed at the end of their chapter
 - [Belady 1966] L. A. Belady. A study of replacement algorithms for a virtual-storage computer.
   *IBM Systems Journal* 5(2), 78–101, 1966.
 - [Mattson 1970] R. L. Mattson, J. Gecsei, D. R. Slutz, I. L. Traiger. Evaluation techniques for
-  storage hierarchies. *IBM Systems Journal* 9(2), 78–117, 1970. Only its bibliographic record was
-  checked.
+  storage hierarchies. *IBM Systems Journal* 9(2), 78–117, 1970. Bibliographic details confirmed
+  on 10 Dec 2026. Its text could not be fetched; that it proves MIN optimal is as credited by
+  Paschos et al. (arXiv:1912.12339, Thm 3.2).
 - [bailian] J. Wang, J. Han, X. Wei, S. Shen, D. Zhang, C. Fang, R. Chen, W. Yu, H. Chen. KVCache
   Cache in the Wild: Characterizing and Optimizing KVCache Cache at a Large Cloud Provider. USENIX
   ATC '25, 465–482. Traces: <https://github.com/alibaba-edu/qwen-bailian-usagetraces-anon>
@@ -105,15 +109,18 @@ under delayed reuse. The gaps of E4 to E6 are listed at the end of their chapter
   <https://link.springer.com/doi/10.1007/s00453-011-9502-9>
 - [fancy] Y. Liu, M. Yu, J. Yang. When Fancy Eviction Fails: Rethinking Cache Replacement For LLM
   Prefix Reuse. arXiv:2609.28870, 2026.
-- [HK56] A. J. Hoffman, J. B. Kruskal. Integral boundary points of convex polyhedra. In *Linear
-  Inequalities and Related Systems*, Princeton University Press, 1956, 223–246. That interval
-  matrices are totally unimodular is a textbook fact (Schrijver, *Theory of Linear and Integer
-  Programming*, ch. 19); neither source's text has been checked.
+- [HK56] A. J. Hoffman, J. B. Kruskal. Integral boundary points of convex polyhedra. In H. W. Kuhn,
+  A. W. Tucker (eds.), *Linear Inequalities and Related Systems*, Annals of Mathematics Studies 38,
+  Princeton University Press, 1956, 223–246. That interval matrices are totally unimodular is a
+  textbook fact (A. Schrijver, *Theory of Linear and Integer Programming*, Wiley, 1986, ch. 19).
+  Details of both confirmed on 10 Dec 2026, from indexes and papers that cite them; neither
+  text was read.
 - [madsys] harvardMadsys/2026_prefixcache: the freeinference and chutes traces.
   <https://huggingface.co/datasets/harvardMadsys/2026_prefixcache>
-- [Mooncake] Mooncake traces, FAST '25 release:
-  <https://github.com/kvcache-ai/Mooncake/tree/main/FAST25-release>. The paper's bibliographic
-  details have not been checked.
+- [Mooncake] R. Qin, Z. Li, W. He, J. Cui, F. Ren, M. Zhang, Y. Wu, W. Zheng, X. Xu. Mooncake:
+  Trading More Storage for Less Computation — A KVCache-centric Architecture for Serving LLM
+  Chatbot. USENIX FAST '25, 155–170. Traces:
+  <https://github.com/kvcache-ai/Mooncake/tree/main/FAST25-release>
 - [prefixsim] PrefixSim, <https://github.com/cacheMon/PrefixSim>, commit 160d5f8.
 - [randomization] F. Wu, S. Silwal, Q. Zhang. Randomization Boosts KV Caching, Learning Balances
   Query Load: A Joint Perspective. ICLR 2026. arXiv:2601.18999. Details as recorded in
