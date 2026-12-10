@@ -1,6 +1,7 @@
 """SIM-13: `cli ratio`. Until "lru" lands, this runs the CLI with the test-only SmallestLeaf
 policy."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -104,3 +105,29 @@ def test_overflow_still_prints_the_policy_cost(capsys: pytest.CaptureFixture[str
     assert "policy cost:" in out
     assert "not defined" in out
     assert "rule 9 overflow" in err
+
+
+def test_search_prints_the_worst_sequence_and_appends_a_record(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "demo.jsonl"
+    argv = ["search", "--policy", "lru", "--chains", "3x2", "--capacity", "3", "--length", "6",
+            "--durations", "1,2", "--budget", "200", "--out", str(out)]  # fmt: skip
+    assert cli.main(argv) == 0
+    assert cli.main(argv) == 0
+    text = capsys.readouterr().out
+    assert "ratio:" in text and "OPT cost:" in text and "appended to" in text
+    rows = [json.loads(line) for line in out.read_text().splitlines()]
+    assert len(rows) == 2 and rows[0]["ratio_exact"] == rows[1]["ratio_exact"]  # seeded
+    assert rows[0]["experiment"] == "search" and rows[0]["durations"] == [1, 2]
+    assert rows[0]["method"] == "local_search" and rows[0]["commit"]
+
+
+def test_search_refuses_bad_input(capsys: pytest.CaptureFixture[str]) -> None:
+    base = ["search", "--chains", "3x2", "--capacity", "3", "--length", "4"]
+    assert cli.main([*base, "--policy", "random", "--method", "cruel"]) == 1
+    assert "randomised" in capsys.readouterr().err
+    assert cli.main([*base, "--policy", "lru", "--method", "genetic"]) == 1
+    assert "unknown method" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        cli.main([*base, "--policy", "lru", "--durations", "0,1"])
