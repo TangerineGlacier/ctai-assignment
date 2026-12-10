@@ -65,6 +65,10 @@ def policy_ratios(m: int, seeds: int) -> dict[str, tuple[float, float]]:
             out[p] = (statistics.fmean(costs) / opt, half)
         else:
             out[p] = (float(Fraction(simulate(make_policy(p), seq, inst).cost, opt)), 0.0)
+    # The figure draws one line for every deterministic policy, so they must agree.
+    deterministic = {p: out[p][0] for p in POLICIES if not make_policy(p).randomized}
+    if len(set(deterministic.values())) != 1:
+        raise AssertionError(f"deterministic policies differ at m = {m}: {deterministic}")
     return out
 
 
