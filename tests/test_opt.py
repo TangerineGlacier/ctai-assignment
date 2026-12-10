@@ -232,6 +232,7 @@ def test_auto_picks_dp_small_and_gap_large() -> None:
     assert len(small.universe) <= AUTO_DP_MAX_BLOCKS < len(large.universe)
     assert pick_method(small) == "dp"
     assert pick_method(large) == "gap"
+    assert pick_method(Instance(Universe.chains(3, 4), 6, CostModel(), holes=True)) == "gap"
     for inst, seq in _batch(51, 40, overlap=True):
         assert opt_cost(seq, inst, method="auto") == dp.opt_cost(seq, inst), (inst, seq)
 

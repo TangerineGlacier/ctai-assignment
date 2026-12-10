@@ -46,6 +46,9 @@ PLACE = {
         ("e6_grid_capacity", "E6, E2 grid: ratio found against cache size."),
         ("e6_worst", "E6, six cells: search results and the fixed sequences."),
         ("e6_trace", "E6: compute saving against LRU on the trace slices.")],
+    "Experiment": [
+        ("holes_ratio", "Stretch B: best ratio per policy on a prefix-closed cache and with holes."),
+        ("holes_length", "Stretch B: worst ratio with holes against sequence length.")],
 }  # fmt: skip
 
 CSS = """

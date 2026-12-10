@@ -10,6 +10,8 @@ is one cell: one search for one policy on one instance. A cell writes one result
       costs: [uniform, "linear:1,1"]
       durations: [[1], [1, 2, 4]]         # {1} is one-at-a-time; more values allow overlap
       reuses: [immediate, delayed]        # version 1 and version 2 (plan §2.5); default immediate
+      holes: [false, true]                # stretch B (plan §2.7): any unpinned block may go;
+                                          # default false (prefix-closed)
       policies: [lru, fifo]
       methods: [local_search]             # random_search, cruel, local_search, beam, mcts,
                                           # exhaustive
@@ -51,7 +53,8 @@ sequences than that.
 
 Delayed reuse is run only on duration sets that allow overlap. With every duration 1, request
 i ends at tick i + 1, before request i + 1 starts, so every block is ready by the next start
-and version 2 is version 1: the same search would return the same row.
+and version 2 is version 1: the same search would return the same row. Holes are run with
+immediate reuse only: delayed reuse is defined for prefix-closed caches (rule 14).
 """
 
 from __future__ import annotations
@@ -101,6 +104,7 @@ class Cell:
     budget: int
     seed: int
     reuse: str = "immediate"
+    holes: bool = False
 
 
 def capacities(universe: Universe, depth: int, shared: int, spec: list[Any]) -> list[int]:
@@ -168,6 +172,9 @@ def _grid_cells(run: dict[str, Any]) -> list[Cell]:
     reuses = run.get("reuses", ["immediate"])
     if not isinstance(reuses, list) or not reuses or not set(reuses) <= set(REUSE_MODES):
         raise ValueError(f"run: 'reuses' must be a non-empty list of {REUSE_MODES}, got {reuses!r}")
+    holes = run.get("holes", [False])
+    if not isinstance(holes, list) or not holes or not all(isinstance(h, bool) for h in holes):
+        raise ValueError(f"run: 'holes' must be a non-empty list of true/false, got {holes!r}")
     randomised = {p for p in policies if make_policy(p).randomized}
     budgets, seeds = need("budgets"), run.get("seeds", [0])
     free_budget = {"cruel": max(budgets), "exhaustive": run.get("exhaustive_limit", 10**6)}
@@ -175,10 +182,12 @@ def _grid_cells(run: dict[str, Any]) -> list[Cell]:
     out = []
     for sessions, depth, shared in need("universes"):
         uni = Universe.chains(sessions, depth, shared)
-        for k, n, cost, durs, reuse, policy, method, budget, seed in itertools.product(
+        for k, n, cost, durs, reuse, hole, policy, method, budget, seed in itertools.product(
             capacities(uni, depth, shared, need("capacities")), need("lengths"), need("costs"),
-            need("durations"), reuses, policies, methods, budgets, seeds,
+            need("durations"), reuses, holes, policies, methods, budgets, seeds,
         ):
+            if reuse == "delayed" and hole:
+                continue  # rule 14: delayed reuse is for prefix-closed caches only
             if method == "cruel" and policy in randomised:
                 continue
             if reuse == "delayed" and max(durs) == 1:
@@ -188,7 +197,7 @@ def _grid_cells(run: dict[str, Any]) -> list[Cell]:
                     continue  # the same search: run it once
                 budget = free_budget[method]
             out.append(Cell(sessions, depth, shared, k, n, cost, tuple(sorted(set(durs))),
-                            policy, method, budget, seed, reuse))  # fmt: skip
+                            policy, method, budget, seed, reuse, hole))  # fmt: skip
     return out
 
 
@@ -224,6 +233,7 @@ def run_cell(cell: Cell, run: dict[str, Any], experiment: str, commit: str) -> d
         cell.capacity,
         CostModel.parse(cell.cost),
         reuse=cell.reuse,
+        holes=cell.holes,
     )
     t0 = time.perf_counter()
     finds = _method(cell, run).search(
@@ -263,6 +273,7 @@ def run_cell(cell: Cell, run: dict[str, Any], experiment: str, commit: str) -> d
         "cost": cell.cost,
         "durations": list(cell.durations),
         "reuse": inst.reuse,
+        "holes": inst.holes,
         "sequence": [[list(r.blocks), r.start, r.end] for r in best.seq],
         "settings": settings(run),
         "seconds": round(time.perf_counter() - t0, 3),
@@ -289,12 +300,13 @@ def _row_key(row: dict) -> tuple:
     """The cell a results row came from."""
     return (row["sessions"], row["depth"], row["shared"], row["capacity"], row["length"],
             row["cost"], tuple(row["durations"]), row["policy"], row["method"],
-            row["evaluations"], row["seed"], row.get("reuse", "immediate"))  # fmt: skip
+            row["evaluations"], row["seed"], row.get("reuse", "immediate"),
+            row.get("holes", False))  # fmt: skip
 
 
 def _cell_key(c: Cell) -> tuple:
     return (c.sessions, c.depth, c.shared, c.capacity, c.length, c.cost, c.durations,
-            c.policy, c.method, c.budget, c.seed, c.reuse)  # fmt: skip
+            c.policy, c.method, c.budget, c.seed, c.reuse, c.holes)  # fmt: skip
 
 
 def run_grid(run: dict[str, Any], experiment: str, results: Path) -> list[dict]:
