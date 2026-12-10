@@ -345,9 +345,9 @@ the two changes that would help most.
 
 ## Limits: what E1 does not tell us
 
-- **The PrefixSim slice comparison still uses test-only LRU and FIFO.** The E1 runner now uses
-  the six real policies (update section above), but `scripts/prefixsim_parity.py` and
-  `scripts/e1_slices.py` have not been rerun with them.
+- **The PrefixSim slice comparison first ran with test-only LRU and FIFO.** Rerun on 10 Dec with
+  the real `lru` and `fifo` (`scripts/prefixsim_parity.py`, `scripts/e1_slices.py`): the same
+  numbers, including all 160 slice values.
 - **The algorithm comparison is PrefixSim's implementations, not ours.** It says which
   algorithms are good on real traffic, not that our simulator reproduces every one.
 - **The slices are small:** between 0.4% and 28% of each trace, always the opening stretch.
