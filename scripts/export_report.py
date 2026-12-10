@@ -36,7 +36,8 @@ PLACE = {
         ("e4_features", "E4: features of the worst sequences against random ones."),
         ("e4_amplification", "E4: ratio as the sequences are repeated.")],
     "E5: do the patterns occur in real traces?": [
-        ("e5_patterns", "E5: pattern frequency per trace.")],
+        ("e5_patterns", "E5: pattern frequency per trace."),
+        ("e5_p2_policies", "E5: repeat misses inside P2 matches and control windows.")],
     "E5: what can an attacker do?": [
         ("e5_attacker_requests", "E5: victim cost increase against attacker requests."),
         ("e5_attacker_pinned", "E5: victim cost increase against blocks pinned.")],
