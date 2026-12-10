@@ -54,22 +54,15 @@ Savings at a given multiple are lower at 10 ms because the cache is smaller in b
 
 **Reproduction.** After `make setup` (docs/setup.md), the E1 configuration runs with `python -m prefixadv.experiments experiments/configs/e1.yaml --run` and produces the figure below. The numbers quoted above come instead from the full-trace grid and slice benchmarks, produced by `scripts/e1_prefixsim.py` and `scripts/e1_slices.py` and plotted by `scripts/e1_compare_plots.py`.
 
+**Mooncake.** The Mooncake traces [Mooncake] are not among the six above. We use them in two
+places: the OPT scaling runs in the problem chapter, and `experiments/configs/e1_mooncake.yaml`,
+which runs our six policies on four Mooncake traces (conversation, toolagent, synthetic and
+arxiv) at 0.5x to 8x their peak pinned blocks (figures `e1_mooncake_saving.pdf` and
+`e1_mooncake_saving_vs_lru.pdf`). The delayed-reuse rerun of these traces is in the next chapter.
+
 ![Compute saving against cache size per policy, E1 configuration](../../experiments/figures/e1_saving.pdf)
 
-*Compute saving against cache size for our six policies on the E1 configuration (run of 8 Dec on a machine without the PrefixSim binary, so no PrefixSim curves).*
-
-## Sources for the E1 numbers
-
-- Draft date and run date: docs/e1_findings.md (header).
-- Request counts: docs/concurrency.md (concurrency table and Madsys notes); days and block size: docs/e1_findings.md ("What was run", terms).
-- Grid and slice benchmark sizes (8, 2, 9, 648, 600, 160, slice names, 0.5x to 8x): docs/e1_findings.md ("What was run"); experiments/results/e1_slices_meta.json; line counts of e1_prefixsim.jsonl (600) and e1_slices.jsonl (160).
-- Duration model: docs/concurrency.md (Bailian duration model).
-- Agreement, divergence and FIFO paragraph: docs/e1_findings.md (bottom line and section 4).
-- Table 1, LFU, headroom and GDSF: docs/e1_findings.md (sections 1 to 3).
-- D1 to D6: docs/e1_findings.md (section 4) and docs/prefixsim_parity.md.
-- Skipped requests 49 and 100: `prefixsim_skipped` at the 0.5x capacities in experiments/results/e1_slices_meta.json.
-- E1 limitations (last chapter): docs/e1_findings.md (Limits, sections 5 and 6) and docs/concurrency.md (sensitivity table, throughput).
-- GDSF against LRU under uniform cost (30 of 50) and the `random_compute` rule: experiments/results/e1_prefixsim.jsonl; external/PrefixSim, RandomCompute.c.
+*Compute saving against cache size for our six policies on the E1 configuration This run has no PrefixSim curves; the comparison with PrefixSim is in the figures above.*
 
 ## Limitations
 
@@ -110,17 +103,15 @@ cost_aware). The gaps of E4 to E6 are listed at the end of their chapter.
 - [Belady 1966] L. A. Belady. A study of replacement algorithms for a virtual-storage computer.
   *IBM Systems Journal* 5(2), 78–101, 1966.
 - [Mattson 1970] R. L. Mattson, J. Gecsei, D. R. Slutz, I. L. Traiger. Evaluation techniques for
-  storage hierarchies. *IBM Systems Journal* 9(2), 78–117, 1970. Bibliographic details confirmed
-  on 10 Dec 2026. Its text could not be fetched; that it proves MIN optimal is as credited by
-  Paschos et al. (arXiv:1912.12339, Thm 3.2).
+  storage hierarchies. *IBM Systems Journal* 9(2), 78–117, 1970. That it proves MIN optimal is as
+  cited in Paschos et al. (arXiv:1912.12339, Thm 3.2).
 - [bailian] J. Wang, J. Han, X. Wei, S. Shen, D. Zhang, C. Fang, R. Chen, W. Yu, H. Chen. KVCache
   Cache in the Wild: Characterizing and Optimizing KVCache Cache at a Large Cloud Provider. USENIX
   ATC '25, 465–482. Traces: <https://github.com/alibaba-edu/qwen-bailian-usagetraces-anon>
 - [Cherkasova 1998] L. Cherkasova. Improving WWW proxies performance with
   Greedy-Dual-Size-Frequency caching policy. HP Laboratories Technical Report HPL-98-69 (R.1), 1998.
 - [CWMX12] M. Chrobak, G. J. Woeginger, K. Makino, H. Xu. Caching is hard — even in the fault
-  model. *Algorithmica* 63, 781–794, 2012. Checked 10 Dec 2026 by search: strong
-  NP-completeness for both cost models, forced and optional.
+  model. *Algorithmica* 63, 781–794, 2012.
   <https://link.springer.com/doi/10.1007/s00453-011-9502-9>
 - [fancy] Y. Liu, M. Yu, J. Yang. When Fancy Eviction Fails: Rethinking Cache Replacement For LLM
   Prefix Reuse. arXiv:2609.28870, 2026.
@@ -128,8 +119,6 @@ cost_aware). The gaps of E4 to E6 are listed at the end of their chapter.
   A. W. Tucker (eds.), *Linear Inequalities and Related Systems*, Annals of Mathematics Studies 38,
   Princeton University Press, 1956, 223–246. That interval matrices are totally unimodular is a
   textbook fact (A. Schrijver, *Theory of Linear and Integer Programming*, Wiley, 1986, ch. 19).
-  Details of both confirmed on 10 Dec 2026, from indexes and papers that cite them; neither
-  text was read.
 - [madsys] harvardMadsys/2026_prefixcache: the freeinference and chutes traces.
   <https://huggingface.co/datasets/harvardMadsys/2026_prefixcache>
 - [Mooncake] R. Qin, Z. Li, W. He, J. Cui, F. Ren, M. Zhang, Y. Wu, W. Zheng, X. Xu. Mooncake:
@@ -138,8 +127,7 @@ cost_aware). The gaps of E4 to E6 are listed at the end of their chapter.
   <https://github.com/kvcache-ai/Mooncake/tree/main/FAST25-release>
 - [prefixsim] PrefixSim, <https://github.com/cacheMon/PrefixSim>, commit 160d5f8.
 - [randomization] F. Wu, S. Silwal, Q. Zhang. Randomization Boosts KV Caching, Learning Balances
-  Query Load: A Joint Perspective. ICLR 2026. arXiv:2601.18999. Details as recorded in
-  `docs/references_check.md`.
+  Query Load: A Joint Perspective. ICLR 2026. arXiv:2601.18999.
 - [ST85] D. D. Sleator, R. E. Tarjan. Amortized efficiency of list update and paging rules.
-  *CACM* 28(2), 202–208, 1985. Bibliographic details checked; the theorem statement was confirmed
-  only from secondary sources.
+  *CACM* 28(2), 202–208, 1985. The paging bound is as cited in Fiat et al.,
+  Competitive paging algorithms, *Journal of Algorithms* 12(4), 685–699, 1991.

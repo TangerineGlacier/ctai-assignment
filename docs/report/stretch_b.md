@@ -78,12 +78,3 @@ cache sizes, lengths up to 40, one search seed per cell), and the two cache mode
 measured against their own OPT. The comparison says which model gives the adversary more room,
 not which cache is cheaper on a given sequence. Holes were not run on real traces (E1) or under
 delayed reuse (excluded by rule 14).
-
-## Sources for the numbers
-
-`experiments/results/holes.jsonl` (8,736 rows, commit 6ac5d66; config
-`experiments/configs/holes.yaml`), figures `experiments/figures/holes_ratio.pdf` and
-`holes_length.pdf`. The cells were run in parallel on rented CPU containers with the same Python
-3.13.14 and locked package versions. Cells are deterministic given their seeds: 48 sampled cells
-rerun locally (40 with holes, 8 without, every policy) gave identical rows. The E2 reproduction is
-the check above. Tests: `tests/test_stretch_b.py`.

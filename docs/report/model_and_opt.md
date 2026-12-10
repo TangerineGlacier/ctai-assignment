@@ -1,8 +1,7 @@
 # Problem, model and algorithms
 
-Written 10 Dec 2026 from the proposal, plan §2 and §5, `docs/opt_solvers.md`,
-`docs/delayed_reuse.md` and `docs/real_systems.md`. The eviction policies are described under
-"Policies under test" (the hardened policy under E6), and references are listed at the end.
+The eviction policies are described under "Policies under test" (the hardened policy under E6),
+and references are listed at the end.
 
 ## The problem
 

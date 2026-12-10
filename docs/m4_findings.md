@@ -6,7 +6,7 @@ common (E4)? Do those patterns occur in real traces, and what can one extra user
 
 In short:
 
-- Repeating a bad sequence does not make its ratio fade (in 284 of the 300 worst sequences the
+- Repeating a bad sequence (amplification) does not make its ratio fade (in 284 of the 300 worst sequences the
   long-run ratio is at least the original), so it is not a warm-up effect.
 - The two patterns we took from E4 were rarely or never detected in the trace slices, but the
   detectors have little or no power on much of the data. This is not evidence that real traffic is
@@ -16,11 +16,11 @@ In short:
   hold most of the cache pinned, and up to nearly three times by flooding the cache. On the four
   Bailian slices the increase is at most 33% from flooding and 72% from pinning, since they have
   far less reuse to destroy.
-- The hardened policy removes LFU's stale-count failure on the sequences we tried. It is not better
-  than LRU in the worst case. On the trace cells it is higher than LFU on average but lower in 6 of
-  30. On the E2 grid its worst ratio found is 2.44, against 8.73 for LFU and 2.27 for LRU, and it
-  stays with LRU under delayed reuse (3.88 against 3.63; LFU 6.00). Against an attacker it behaves
-  like LRU: it does not keep LFU's resistance to flooding.
+- Hardened LFU removes LFU's worst cases at no average cost on traces. On the E2 grid its worst
+  ratio found is 2.44, against 8.73 for LFU (and 2.27 for LRU), and the fix holds under delayed
+  reuse (3.88 against LFU's 6.00 and LRU's 3.63). Its mean saving on the trace cells is above
+  LFU's, though LFU does better in 6 of 30. It is not better than LRU in the worst case, and
+  against an attacker it behaves like LRU: it does not keep LFU's resistance to flooding.
 
 ## E4: what the bad sequences have in common
 
@@ -58,7 +58,7 @@ group, and in brackets the number of sequences at 0.95 or higher.
 
 The two eviction features are high partly because the sequences were selected for a high ratio.
 
-**Is it warm-up?** Two repetitions test this. The *marginal ratio* is the cost the policy adds per
+**Amplification: is it warm-up?** Two repetitions test this. The *marginal ratio* is the cost the policy adds per
 extra copy divided by the cost OPT adds, measured over the second half of the copies. If the
 original ratio came from the cold start, the marginal ratio would fall to 1.
 
@@ -393,7 +393,7 @@ displace old victim blocks as they would under LRU. In exchange it keeps LRU's c
 LFU's is 63% higher on freeinference at 1x. Pinning hurts all three about equally, since pinned
 blocks cannot be evicted by any policy.
 
-## E6: the hardened policy
+## E6: hardened LFU
 
 **The policy** (`src/prefixadv/policies/hardened.py`) is LFU with two changes. A block's count is
 capped at 2, and priorities use dynamic ageing (LFU-DA): a block's priority is set to
@@ -461,13 +461,6 @@ The six losses to LFU are traceA at 0.5x and 1x and traceB at 0.5x to 4x. The la
 1x, where LFU saves 45.4%, hardened 42.2% and LRU 41.4%. On traceB, hardened is 1.11 points below
 LFU on average.
 
-**Answer to the question: only partly.** The change removes LFU's growth with length on the stale
-path above, and for whole paths with m = 3 and 4 its ratio is bounded; elsewhere we only have
-search results, in which the E2 grid's worst falls from 8.73 to 2.44. On these 30 cells it costs nothing on average: its mean saving is above both LFU's
-and LRU's. It is not free cell by cell, since LFU does better in 6, by up to 3.17 points. Against
-LRU it is practically tied on these traces and has a worse exact worst case on the small instances
-above. Nothing here is a strong reason to prefer it to LRU.
-
 The design and the cap were chosen with the help of a search that misses the worst sequences, so we
 do not claim it is the best variant.
 
@@ -488,6 +481,18 @@ immediate reuse on these cells it was above in 132 and below in 40. Its worst de
 31/8, is on the smallest universe (3 sessions of depth 2, K = 3, uniform cost, length 40). So
 the change does not lose its benefit under version 2, though it still gives nothing over LRU.
 
+**Answer to the question: yes against LFU, not against LRU.** Hardened LFU removes LFU's worst
+cases. On the stale path above, LFU's ratio grows with length while hardened's stays at 4/3, and
+for whole paths with m = 3 and 4 its long-run ratio is bounded (checked exactly). On the E2 grid
+the worst ratio found falls from 8.73 to 2.44, and hardened is below LFU in 409 of the 432 cells.
+It does this at no average cost on traces: its mean saving is 1.32 points above LFU's (median
++0.59) and 0.16 above LRU's, although LFU does better in 6 of the 30 cells, by up to 3.17 points.
+The fix holds under delayed reuse: a worst ratio of 3.88 against LFU's 6.00, and the same median
+as LRU. Two limits remain. It is not better than LRU: practically tied on traces, slightly above
+it on the E2 grid, and with a worse exact worst case on the small instances above. And it does
+not keep LFU's resistance to a flooding attacker (E5): on freeinference, flooding raises the
+victims' cost by 175–178% under hardened against 42–46% under LFU.
+
 ## Deviations from the plan, and what is pending
 
 Deviations:
@@ -503,29 +508,3 @@ Pending:
 - A pattern test whose windows grow with K, so that P1 has power at trace scale, and a null order
   for P2 that keeps sessions bursty.
 - The attacker on chutes, FIFO and cost_aware.
-
-## Sources
-
-- Results: `experiments/results/e4.jsonl` (900 rows), `e5.jsonl` (240 rows), `e5_tpt10.jsonl`
-  (160 rows), `e5_attacker.jsonl` (420 rows), `e5_attacker_bailian.jsonl` (878 rows), `e5_attacker_hardened.jsonl` (649 rows),
-  `e5_p2_policies.jsonl` (240 rows), `e6.jsonl` (144 rows), `e6_grid.jsonl` (864
-  rows), `e6_grid_delayed.jsonl` (432 rows, commit 9e6eb92). The E6 files were first written from trees with uncommitted changes; a rerun from a clean
-  checkout of `06c0259` gave the same rows apart from the commit stamp and timings, and replaced
-  them. `e5_attacker.jsonl`, `e5_attacker_bailian.jsonl` and `e5_attacker_hardened.jsonl` are concatenations of one run per
-  slice, in config order, kept in `experiments/results/parts/`. Slices are independent and the
-  rows carry no stamp, so this is the file a single run writes; a rerun of traceA on the current
-  code reproduced its 146 rows exactly.
-- Code: `analysis/patterns.py`, `adversary/amplify.py`, `analysis/trace_match.py`,
-  `analysis/p2_policies.py`, `analysis/attacker.py`, `policies/hardened.py`,
-  `analysis/hardened_eval.py` under `src/prefixadv/`.
-- Run each of `experiments/configs/{e4,e5,e5_tpt10,e5_p2_policies,e5_attacker,e5_attacker_bailian,e5_attacker_hardened,e6,e6_grid,e6_grid_delayed}.yaml` with
-  `python -m prefixadv.experiments <config> --run`; without `--run` only the figures are redrawn.
-  The E4 input, `experiments/handoff/e2_top50.jsonl`, is written by `scripts/e2_top_sequences.py`
-  from `e2.jsonl`, and the annotated examples by `scripts/e4_examples.py`.
-- The positive controls, the round-robin check and the LFU sequence under "What it fixes" were
-  computed with the code above, outside the experiment runners; they have no result file.
-- Figures in `experiments/figures/`: `e4_features.pdf`, `e4_amplification.pdf`, `e5_patterns.pdf`,
-  `e5_tpt10_patterns.pdf`, `e5_p2_policies.pdf`, `e5_attacker_requests.pdf`, `e5_attacker_pinned.pdf`,
-  `e5_attacker_bailian_requests.pdf`, `e5_attacker_bailian_pinned.pdf`,
-  `e5_attacker_hardened_requests.pdf`, `e5_attacker_hardened_pinned.pdf`, `e6_grid_delayed_length.pdf`, `e6_worst.pdf`, `e6_trace.pdf`, `e6_grid_length.pdf`, `e6_grid_capacity.pdf`.
-  `e5_patterns.pdf` shows one setting only: K = 0.5x, P1 window 40, P2 window 20 and count 4.

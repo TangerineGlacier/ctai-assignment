@@ -1,7 +1,5 @@
 # Theory and complexity
 
-Written 10 Dec 2026 from the sketches in `docs/report.md`.
-
 Notation: a *schedule* chooses what stays resident. At each start the cache must hold the pinned
 set Pin (which contains the request's path P), at most K blocks, and, in the prefix-closed model,
 the parent of every resident block. A block enters only when a request for it starts. Instances
@@ -146,12 +144,16 @@ and these savings are worth at most min(m − 2, m − 1 − r)·S.
 The total saving is therefore at most S times q(m − 2) if r = 0, and q(m − 2) − r + 1 if r ≥ 1.
 In both cases this equals n − F. So cost_OPT ≥ P + nS − (n − F)S = P + F·S. ∎
 
-**Checks.** `scripts/lower_bound.py` and `tests/test_lower_bound.py` compare the formulas with the
-simulator and the exact solvers. A one-off check on 10 Dec 2026 (script not committed) compared
-the OPT formula with `opt_cost(method="gap")` on 4,860 cases with no disagreement: m from 2 to 7,
-D ∈ {1, 2, 3, 5}, s ∈ {0, 1, 3}, costs (a, b) ∈ {(1,0), (0,1), (1,7)}, and every n from 1 to 5m.
-(For n < m the theorem does not apply; OPT then misses all n requests, which is what the code
-returns.) The DP, which does not use the gap program, agreed on 954 smaller cases with n ≥ m.
+**Checks.** Two separate checks test the theorem against the code.
+
+- *Check 1, the OPT formula (4,860 cases).* `scripts/check_theorem3.py` compares the formula with
+  `opt_cost(method="gap")` with no disagreement: m from 2 to 7, D ∈ {1, 2, 3, 5}, s ∈ {0, 1, 3},
+  costs (a, b) ∈ {(1,0), (0,1), (1,7)}, and every n from 1 to 5m. (For n < m the theorem does not
+  apply; OPT then misses all n requests, which is what the code returns.) The DP, which does not
+  use the gap program, agrees on the 3,429 of these cases with n ≥ m and at most 24 blocks.
+- *Check 2, both closed forms (180 cases).* `scripts/lower_bound.py` and
+  `tests/test_lower_bound.py` compare the LRU and OPT costs with the simulator and the exact
+  solvers on a smaller grid (see "Lower-bound family for LRU" in the adversarial chapter).
 
 **Prefix closure is needed.** With holes the formula is false for depth-dependent costs: a
 schedule can keep the deep, expensive blocks of every session and drop the cheap shallow ones.

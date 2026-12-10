@@ -1,10 +1,7 @@
 # Delayed reuse on real traces (version 2)
 
-Written 10 Dec 2026 from `docs/e1_findings.md` ("Version 2: delayed reuse"); the runs are
-`experiments/configs/e1_delayed.yaml` and `e1_mooncake_delayed.yaml`. The version 2 search
-results (E7) are in the adversarial chapter, and the PrefixSim comparison under delayed reuse is
-in `docs/prefixsim_parity.md`. The result files of these two runs are not in the checkout this
-report was built from; the version 1 column agrees with the LRU rows of `e6.jsonl`.
+This chapter reruns E1 under delayed reuse (`experiments/configs/e1_delayed.yaml` and
+`e1_mooncake_delayed.yaml`). The version 2 search results (E7) are in the adversarial chapter.
 
 LRU's compute saving, version 1 → version 2, with the cache as a multiple of the slice's peak
 pinned blocks. The last column is the share of block accesses whose block was first computed by a

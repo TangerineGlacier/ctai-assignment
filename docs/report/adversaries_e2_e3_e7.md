@@ -1,6 +1,6 @@
 # Adversarial search, E2, E3 and E7
 
-Started 9 Dec 2026. This chapter has the method, the E2, E3 and E7 results (from the core run of 9 Dec) and measurements on the LRU lower-bound family.
+This chapter has the method, the E2, E3 and E7 results and measurements on the LRU lower-bound family.
 
 ## Policies under test
 
@@ -216,15 +216,9 @@ This matters for real engines: SGLang and vLLM publish a prefix only once its pr
 
 ## Lower-bound family for LRU
 
-**The cycle family.** Take m sessions of depth D below a shared prefix of length s, and a cache that holds the prefix and every session but one: K = s + (m − 1)D. Request the sessions' full paths in a cycle, 1, 2, …, m, 1, 2, …, one at a time, n requests in all. Every request uses the prefix, so the prefix is never evicted and each session acts like one page of size D in classical paging with m pages and m − 1 slots. Let P be the cost of the prefix and S the cost of one session's D blocks.
+**The cycle family.** Theorem 3 (theory chapter) defines it and proves its costs: m sessions of depth D below a shared prefix of length s, a cache of K = s + (m − 1)D, and the sessions' full paths requested in a cycle. LRU misses every block of every request, so cost_LRU / cost_OPT → **m − 1 = (K − s)/D** as n grows, for any cost model c(d) = a + bd, and the ratio does not depend on D.
 
-- LRU always evicts the session that is requested next, so it misses every block of every request: cost_LRU = P + nS.
-- OPT misses whole sessions as Belady does on pages: after m − 1 cold misses, it misses once every m − 1 requests. So cost_OPT = P + F·S with F = (m − 1) + ⌈(n − m + 1)/(m − 1)⌉.
-- Hence cost_LRU / cost_OPT → **m − 1 = (K − s)/D** as n grows, for any cost model c(d) = a + bd.
-
-These closed forms equal the simulator and the exact OPT solvers on all 180 cases we checked: m from 2 to 6, D ∈ {1, 2, 4}, s ∈ {0, 2}, n up to 8m, both cost models, universes up to 26 blocks (`scripts/lower_bound.py`, `tests/test_lower_bound.py`). The OPT count is the classical Belady count; Theorem 3 (theory chapter) proves that it carries over to the prefix-closed model.
-
-**Depth does not help the adversary here.** The ratio does not depend on D: a session of depth D behaves exactly like one page, and the bound is the paging bound in units of sessions. With D = 1 the family is the construction of [randomization] (paths that share a prefix and differ in their last block), and m − 1 = K − s is their leaf-LRU lower bound K − L + 1 with L = s + 1. Deeper sessions give the adversary a larger cache to work with but no larger ratio.
+**Check 2 (180 cases).** Both closed forms, LRU's cost and OPT's, equal the simulator and the exact OPT solvers on every case of a smaller grid: m from 2 to 6, D ∈ {1, 2, 4}, s ∈ {0, 2}, n ∈ {m, 4m, 8m}, both cost models (`scripts/lower_bound.py`, `tests/test_lower_bound.py`). This is separate from Check 1 in the theory chapter, which tests only the OPT formula, against the gap solver, on 4,860 cases.
 
 **Local search does not beat it.** On six instances of the family (m ∈ {3, 4}, D ∈ {1, 2, 4}, s ∈ {0, 2}, n = 8m), local search with 3 × 20,000 evaluations always came out slightly below the cycle (for example 20/11 = 1.818 against 24/13 = 1.846 for m = 3, D = 2), and the sequences it settled on were visibly cycles over the sessions. So on these instances the cycle family is, as far as our search can tell, the worst case.
 
@@ -241,17 +235,3 @@ These closed forms equal the simulator and the exact OPT solvers on all 180 case
 *Table D. Ratio on the cycle family with D = 2, s = 0 and n = 16m. Randomised policies: mean over 300 fresh seeds. The deterministic ratios approach m − 1 as n grows; at n = 16m they are still below it.*
 
 **What is still open.** Whether some other pattern (partial paths, overlap, or a depth-dependent cost that rewards deep misses) beats m − 1 when sessions are deep. The two-session result in E2 (ratio 1 for every policy) is the m = 2 end of this family, where m − 1 = 1.
-
-## Sources for the numbers
-
-- The E2, E3 and E7 result files are committed in `experiments/results/` (`e2.jsonl`, `e3.jsonl`, `e7.jsonl`). Tables B, C and E and the counts in the E7 bullets were rechecked against them on 10 Dec 2026, and every value matches.
-- Table B′: `python -m prefixadv.experiments experiments/configs/e2_full.yaml --run`, run 11 Dec 2026 at commit ed0ab63 (24,192 rows in `experiments/results/e2_full.jsonl`). The cells were run in parallel on rented CPU containers with the same Python and locked package versions, then written in cell order as the runner writes them; 40 sampled cells rerun locally gave identical rows, and the 5,616 cells shared with `e2.jsonl` match it apart from the commit stamp and timings (and a `holes: false` field the runner now writes).
-- Table A: `python scripts/baseline_table.py` at commit 1c71ea5; seed 0.
-- Table E and the version 2 counts: `python -m prefixadv.experiments experiments/configs/e2.yaml --run` then `e7.yaml`, run 10 Dec 2026 at commit cd78033 (5,616 rows: the 3,744 version 1 cells again and 1,872 version 2 cells). The version 1 rows reproduce the 9 Dec run exactly: Table B and every sequence in `experiments/handoff/e2_top50.jsonl` are identical.
-- Table C and the E3 results: `python -m prefixadv.experiments experiments/configs/e3.yaml --run`, run 10 Dec 2026 at commit 298672d (1,936 rows, about 30 minutes on 15 cores).
-- Table B and the E7 counts: `python -m prefixadv.experiments experiments/configs/{e2,e3,e7}.yaml --run`, run 9 Dec 2026. Results are in `experiments/results/`, one row per cell. E2 was interrupted by a reboot and resumed: 463 rows carry commit 1c71ea5 and 3,281 carry 0a36488, which differ only in the resume step of the runner, not in the search or the scoring.
-- The two-session check: an exhaustive enumeration over every sequence of length 4–6 (about 20 s); the forced-eviction argument in E2 makes it a confirmation rather than the evidence.
-- Lower-bound family, Table D and its figure: `python scripts/lower_bound.py` (about 13 s), which first checks the closed forms against the exact solvers.
-- Timings used for the grid choice: local search on this machine (20 logical cores), measured 8–9 Dec.
-
-[randomization] is in the reference list at the end of the report.

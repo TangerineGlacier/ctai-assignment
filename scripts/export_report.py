@@ -43,7 +43,7 @@ PLACE = {
     "E5: what can an attacker do?": [
         ("e5_attacker_requests", "E5: victim cost increase against attacker requests."),
         ("e5_attacker_pinned", "E5: victim cost increase against blocks pinned.")],
-    "E6: the hardened policy": [
+    "E6: hardened LFU": [
         ("e6_grid_length", "E6, E2 grid: worst ratio found against sequence length."),
         ("e6_grid_capacity", "E6, E2 grid: ratio found against cache size."),
         ("e6_worst", "E6, six cells: search results and the fixed sequences."),

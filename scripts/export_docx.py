@@ -44,6 +44,7 @@ CITATIONS = [
      ("the construction of Wu et al. (2026), whose leaf-LRU bound K − L + 1 is m − 1, the classical "
      "paging bound (Sleator & Tarjan, 1985).")),
     ("The references cited here are in the list at the end of the report.", ""),
+    ("The Mooncake traces [Mooncake] are", "The Mooncake traces (Qin et al., 2025) are"),
     ("Qwen-Bailian release [bailian]", "Qwen-Bailian release (Wang et al., 2025)"),
     ("Madsys release [madsys]", "Madsys release (harvardMadsys, 2026)"),
     ("PrefixSim [prefixsim], the simulator behind the trace study in [fancy].",
@@ -52,11 +53,7 @@ CITATIONS = [
     ("GDSF [Cherkasova 1998]", "GDSF (Cherkasova, 1998)"),
     ("RLT of [randomization] (Algorithm 1)", "RLT of Wu et al. (2026, Algorithm 1)"),
     ("the direction of [randomization]'s guarantee", "the direction of Wu et al.'s (2026) guarantee"),
-    ("the construction of [randomization] (paths that share a prefix and differ in their last block),",
-     ("the construction of Wu et al. (2026), with paths that share a prefix and differ in their last "
-     "block,")),
     ("in line with [randomization]'s logarithmic bound", "in line with Wu et al.'s (2026) logarithmic bound"),
-    ("[randomization] is in the reference list at the end of the report.", ""),
     ("fair abstraction of SGLang, and the holes variant of vLLM,",
      ("fair abstraction of SGLang (Zheng et al., 2024), and the holes variant of vLLM (Kwon et al., "
      "2023),")),
