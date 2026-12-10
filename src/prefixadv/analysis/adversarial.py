@@ -11,13 +11,27 @@ is one cell: one search for one policy on one instance. A cell writes one result
       durations: [[1], [1, 2, 4]]         # {1} is one-at-a-time; more values allow overlap
       reuses: [immediate, delayed]        # version 1 and version 2 (plan §2.5); default immediate
       policies: [lru, fifo]
-      methods: [local_search]             # random_search, cruel, local_search, beam, mcts
+      methods: [local_search]             # random_search, cruel, local_search, beam, mcts,
+                                          # exhaustive
       budgets: [3600]                     # objective evaluations per search
       seeds: [0]                          # search seeds; each is a separate cell
       restarts: 3                         # local search restarts
       search_seeds: 10                    # policy seeds per evaluation (randomised policies)
       final_seeds: 1000                   # fresh seeds to re-score the best sequence
+      exhaustive_limit: 1000000           # most sequences exhaustive may score per cell
       workers: 0                          # processes; 0 means every core
+
+When instances need different settings (E3: exhaustive search only on the smallest), `grids:`
+lists several grids. Each is merged over the other keys of `run:` and the cells of all of them
+are run; a cell listed twice runs once. Search settings (restarts, search_seeds, final_seeds,
+exhaustive_limit, workers, resume) apply to the whole run and cannot be set per grid.
+
+    run:
+      policies: [lru, lfu]
+      budgets: [100, 1000]
+      grids:
+        - {universes: [[3, 2, 0]], capacities: [3], lengths: [6], methods: [exhaustive]}
+        - {universes: [[3, 4, 0]], capacities: [6], lengths: [20], methods: [local_search]}
 
 E2 is the grid with local search; E3 runs every method at budgets from 1e2 to 1e5 on a few
 instances. E7 compares each E2 cell with durations {1} against {1, 2, 4}, so it reuses E2's
@@ -29,8 +43,11 @@ the search was given, `overlap` is whether any duration exceeds 1. For a randomi
 search saw. Every row also carries the instance, the sequence with its timing, both costs and
 the git commit (plan §3.3), so E4 can take the worst sequences from it.
 
-cruel reads the cache, so it is skipped for randomised policies (the oblivious rule). It
-spends one evaluation whatever the budget, so in E3 it is a flat baseline.
+cruel reads the cache, so it is skipped for randomised policies (the oblivious rule). cruel
+and exhaustive do not depend on the budget or the search seed, so each runs once per instance
+and policy, at the first seed; E3 draws them as flat lines. cruel's row carries the largest
+budget; exhaustive's carries `exhaustive_limit`, and it refuses an instance with more legal
+sequences than that.
 
 Delayed reuse is run only on duration sets that allow overlap. With every duration 1, request
 i ends at tick i + 1, before request i + 1 starts, so every block is ready by the next start
@@ -52,6 +69,7 @@ from typing import TYPE_CHECKING, Any
 
 from prefixadv.adversary.beam import Beam
 from prefixadv.adversary.cruel import Cruel
+from prefixadv.adversary.exhaustive import Exhaustive
 from prefixadv.adversary.local_search import LocalSearch
 from prefixadv.adversary.mcts import MCTS
 from prefixadv.adversary.objective import FINAL_SEEDS, Objective
@@ -62,7 +80,10 @@ from prefixadv.policies.base import available, make_policy
 if TYPE_CHECKING:
     from prefixadv.experiments import Config
 
-METHODS = ("random_search", "cruel", "local_search", "beam", "mcts")
+METHODS = ("random_search", "cruel", "local_search", "beam", "mcts", "exhaustive")
+BUDGET_FREE = ("cruel", "exhaustive")  # neither the budget nor the search seed changes them
+RUN_SETTINGS = ("restarts", "search_seeds", "final_seeds", "exhaustive_limit", "workers",
+                "resume")  # fmt: skip
 CAPACITY_KEYWORDS = ("min", "mid", "max", "all")
 
 
@@ -109,9 +130,26 @@ def capacities(universe: Universe, depth: int, shared: int, spec: list[Any]) -> 
 
 
 def cells(run: dict[str, Any]) -> list[Cell]:
-    """Every cell of the grid, in a fixed order. Combinations that are invalid by rule (cruel
-    on a randomised policy) or identical to another cell (delayed reuse without overlap) are
-    left out."""
+    """Every cell of the grid (or of each of `grids`), in a fixed order. Combinations that are
+    invalid by rule (cruel on a randomised policy) or identical to another cell (delayed reuse
+    without overlap; budget-free methods at other budgets and seeds) are left out."""
+    if "grids" not in run:
+        return _grid_cells(run)
+    grids = run["grids"]
+    if not isinstance(grids, list) or not grids or not all(isinstance(g, dict) for g in grids):
+        raise ValueError("run: 'grids' must be a non-empty list of mappings")
+    base = {k: v for k, v in run.items() if k != "grids"}
+    out: dict[tuple, Cell] = {}
+    for g in grids:
+        clash = sorted(set(g) & set(RUN_SETTINGS))
+        if clash:
+            raise ValueError(f"run: {', '.join(clash)} apply to the whole run, not one grid")
+        for c in _grid_cells({**base, **g}):
+            out.setdefault(_cell_key(c), c)
+    return list(out.values())
+
+
+def _grid_cells(run: dict[str, Any]) -> list[Cell]:
     def need(key: str) -> list[Any]:
         value = run.get(key)
         if not isinstance(value, list) or not value:
@@ -131,18 +169,24 @@ def cells(run: dict[str, Any]) -> list[Cell]:
     if not isinstance(reuses, list) or not reuses or not set(reuses) <= set(REUSE_MODES):
         raise ValueError(f"run: 'reuses' must be a non-empty list of {REUSE_MODES}, got {reuses!r}")
     randomised = {p for p in policies if make_policy(p).randomized}
+    budgets, seeds = need("budgets"), run.get("seeds", [0])
+    free_budget = {"cruel": max(budgets), "exhaustive": run.get("exhaustive_limit", 10**6)}
 
     out = []
     for sessions, depth, shared in need("universes"):
         uni = Universe.chains(sessions, depth, shared)
         for k, n, cost, durs, reuse, policy, method, budget, seed in itertools.product(
             capacities(uni, depth, shared, need("capacities")), need("lengths"), need("costs"),
-            need("durations"), reuses, policies, methods, need("budgets"), run.get("seeds", [0]),
+            need("durations"), reuses, policies, methods, budgets, seeds,
         ):
             if method == "cruel" and policy in randomised:
                 continue
             if reuse == "delayed" and max(durs) == 1:
                 continue
+            if method in BUDGET_FREE:
+                if budget != budgets[0] or seed != seeds[0]:
+                    continue  # the same search: run it once
+                budget = free_budget[method]
             out.append(Cell(sessions, depth, shared, k, n, cost, tuple(sorted(set(durs))),
                             policy, method, budget, seed, reuse))  # fmt: skip
     return out
@@ -168,6 +212,8 @@ def _method(cell: Cell, run: dict[str, Any]) -> Any:
         return Beam(keep=1, seeds=search_seeds)
     if cell.method == "mcts":
         return MCTS(keep=1, seeds=search_seeds)
+    if cell.method == "exhaustive":
+        return Exhaustive(keep=1, seeds=search_seeds)
     return LocalSearch(restarts=run.get("restarts", 3), seeds=search_seeds)
 
 
