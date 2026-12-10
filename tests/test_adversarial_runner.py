@@ -52,7 +52,7 @@ def test_cells_cover_the_grid_and_skip_cruel_on_randomised_policies() -> None:
     with pytest.raises(ValueError, match="unknown policy"):
         adversarial.cells(_run(policies=["nope"]))
     with pytest.raises(ValueError, match="unknown method"):
-        adversarial.cells(_run(methods=["beam"]))
+        adversarial.cells(_run(methods=["genetic"]))
     with pytest.raises(ValueError, match="lengths"):
         adversarial.cells(_run(lengths=[]))
 
@@ -159,3 +159,23 @@ def test_a_stopped_run_resumes_without_redoing_finished_cells(
     strip = [{k: v for k, v in r.items() if k != "seconds"} for r in full]
     assert [{k: v for k, v in r.items() if k != "seconds"} for r in again] == strip
     assert not partial.exists()
+
+
+def test_a_resumed_run_redoes_cells_made_with_other_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "e2.jsonl"
+    full = adversarial.run_grid(_run(), "E2", out)
+    assert all(r["settings"] == adversarial.settings(_run()) for r in full)
+    (tmp_path / "e2.jsonl.partial").write_text(out.read_text())
+    calls = []
+    real = adversarial.run_cell
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(adversarial, "run_cell", counted)
+    again = adversarial.run_grid(_run(final_seeds=7), "E2", out)
+    assert len(calls) == len(full)  # every row was made with final_seeds 5, so none is kept
+    assert all(r["settings"]["final_seeds"] == 7 for r in again)

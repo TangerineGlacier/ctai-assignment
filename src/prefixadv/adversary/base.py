@@ -68,11 +68,42 @@ def ranked(found: Sequence[Found], keep: int) -> list[Found]:
     return sorted(found, key=lambda f: (-f.result.ratio, -f.result.gap, f.evaluations))[:keep]
 
 
+def block_paths(universe: Universe, moves: Sequence[Move]) -> dict[BlockId, frozenset[BlockId]]:
+    """The path of every block the moves end at, computed once for `legal_next`."""
+    return {bl: frozenset(universe.path(bl)) for bl, _ in moves}
+
+
+def legal_next(
+    universe: Universe,
+    moves: Sequence[Move],
+    chosen: Sequence[Move],
+    capacity: int,
+    paths: dict[BlockId, frozenset[BlockId]] | None = None,
+) -> list[Move]:
+    """The moves that keep the sequence legal if appended after `chosen`: the new request's
+    pinned set (its path plus those of the requests still in flight) stays within the
+    capacity. Earlier starts are unaffected, so checking this one start is enough. Pass
+    `paths` from `block_paths` when calling this many times."""
+    paths = paths if paths is not None else block_paths(universe, moves)
+    i = len(chosen)
+    pinned: set[BlockId] = set()
+    for j, (bl, d) in enumerate(chosen):
+        if j + d > i:
+            pinned |= paths[bl]
+    return [m for m in moves if len(pinned | paths[m[0]]) <= capacity]
+
+
 def random_legal(
-    rng: random.Random, universe: Universe, moves: Sequence[Move], length: int, capacity: int
+    rng: random.Random,
+    universe: Universe,
+    moves: Sequence[Move],
+    length: int,
+    capacity: int,
+    start: Sequence[Move] = (),
 ) -> list[Move] | None:
-    """A random sequence of moves that fits, built one move at a time: each step draws
-    uniformly from the moves that keep the pinned set within the capacity at that start.
+    """A random sequence of moves that fits, built one move at a time (after `start`, if
+    given): each step draws uniformly from the moves that keep the pinned set within the
+    capacity at that start.
 
     This is exact: request i starts after every earlier one, so it can only change the pinned
     sets from its own start on, and those are checked as they are built. With every duration
@@ -81,13 +112,10 @@ def random_legal(
     almost never succeeds when the cache is small and requests overlap. Returns None if some
     step has no legal move, which cannot happen when every single path fits: the root of the
     latest request still in flight adds no new block."""
-    paths = {b: frozenset(universe.path(b)) for b, _ in moves}
-    chosen: list[Move] = []
-    for i in range(length):
-        pinned: frozenset[BlockId] = frozenset().union(
-            *(paths[b] for j, (b, d) in enumerate(chosen) if j + d > i)
-        )
-        legal = [m for m in moves if len(pinned | paths[m[0]]) <= capacity]
+    paths = block_paths(universe, moves)
+    chosen: list[Move] = list(start)
+    while len(chosen) < length:
+        legal = legal_next(universe, moves, chosen, capacity, paths)
         if not legal:
             return None
         chosen.append(rng.choice(legal))
