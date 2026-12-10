@@ -1,0 +1,22 @@
+## Conclusion
+
+We asked which request sequences make a prefix-cache eviction policy pay the most relative to the offline optimum, and whether real traffic contains them. Each research question has an answer, within the limits set out above.
+
+- **E1, validation.** Our simulator matches PrefixSim within 0.025 in compute saving once the cache holds every block in flight, and every remaining difference traces back to six named modelling differences. On real traces LRU is the best of the classical policies in most settings, and LFU swings from best to worst depending on the trace.
+- **E2, worst ratios.** LFU is by far the most exploitable policy. Its worst ratio grows linearly with sequence length, to 19.3 at length 80, through stale popularity. LRU, FIFO and the cost-aware policy stay below 2.6 even at length 80, and the randomised policies are the hardest to exploit. With two sessions every eviction is forced, so every policy is optimal.
+- **E3, search methods.** Local search is the most effective method, with the highest mean ratio at every budget from 10² to 10⁵ evaluations in all but one setting. On the instance where exhaustive search gives the true maximum, every method reaches it. The ratios found keep rising with budget, so every E2 ratio is a lower bound.
+- **E4, anatomy.** Bad sequences for LRU-like policies reuse blocks just beyond the cache size and return to the session left alone longest. Bad sequences for LFU hold the cache with stale, once-popular blocks. Repeating a bad sequence does not make its ratio fade, so these are not warm-up effects.
+- **E5, realism.** Neither pattern was detected reliably in the trace slices, but the detectors have little power at trace scale, so this does not show that real traffic is safe. One extra user who can keep most of the cache pinned raises the other users' cost many times over on freeinference. On the Bailian traces, which have less reuse to destroy, the increase is at most 72%.
+- **E6, hardened policy.** Capping LFU's counts and adding dynamic ageing removes LFU's worst cases: the worst ratio found falls from 8.73 to 2.44. The fix holds under delayed reuse (3.88 against LFU's 6.00) and costs nothing on average on the trace slices. It is not better than LRU, and it loses LFU's resistance to a flooding attacker.
+- **E7, overlap and delayed reuse.** Under immediate reuse, overlapping requests do not make policies worse relative to OPT; part of their apparent protection is only a harder search. Under delayed reuse they make every policy much worse. A burst of requests for an evicted prefix all pay to recompute it, and LRU's worst ratio rises from 2.2 to 3.6, and to 4.0 on the full grid.
+
+On the theory side, on-demand eviction is optimal, session-level eviction is strongly NP-hard, and caches that may evict any unpinned block have a polynomial OPT. Whether OPT for the prefix-closed cache is NP-hard remains open. The cycle family shows LRU's ratio reaching (K − s)/D, the classical paging bound counted in sessions. Allowing any unpinned block to be evicted (stretch goal B) makes every policy more exploitable, not less.
+
+Three directions would extend this work most. The first is to let end times react to cache hits, so that a miss keeps a request in flight longer. The second is pattern detectors whose window grows with the cache size, so that the E5 tests have power at trace scale. The third is to settle the complexity of OPT for the prefix-closed cache.
+
+## Team contributions
+
+- **Komandur Sridhar Sreevatsan:** project proposal; repository skeleton and the shared interfaces; the cache model, timing, prefix-closed cache and simulator, with their invariant, property and golden tests; the ratio command; and the report's front matter and editing.
+- **Vyoman Jain:** the OPT solvers (DP, brute force, per-step and gap ILPs, SAT, LP bounds); version 2 with delayed reuse; the theory chapter; exhaustive search and the search command; the E3 rerun, the full E2 grid and stretch goal B.
+- **Tejas Prasad:** the eviction policies; the adversarial objective and the random, cruel, local search, beam and MCTS adversaries; E2, E3 and E7; and the LRU lower-bound family.
+- **Nishumbh Shah:** the trace readers, duration models and slicing; building PrefixSim and the parity study; E1; the study of when real engines reuse blocks; the plotting and experiment runner; the clean-checkout setup; and E4 to E6, including the hardened policy and the attacker models.
