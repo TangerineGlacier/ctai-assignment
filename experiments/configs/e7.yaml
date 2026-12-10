@@ -1,9 +1,14 @@
 # E7 Overlap: best ratio with and without overlapping requests, per policy.
 # Every E2 cell runs with durations [1] and [1, 2, 4], so E7 reuses E2's rows: run E2 first.
+# Second figure (plan §8): the overlapping cells with immediate against delayed reuse.
 experiment: E7
 results: experiments/results/e7.jsonl
 figures:
   - kind: ratio_by_overlap
     output: experiments/figures/e7_overlap.pdf
+    where: {reuse: immediate}
+  - kind: ratio_by_reuse
+    output: experiments/figures/e7_reuse.pdf
+    where: {overlap: true}
 run:
   from: experiments/results/e2.jsonl

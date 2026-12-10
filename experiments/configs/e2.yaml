@@ -2,7 +2,8 @@
 # Core grid: every plan 6.1 universe shape with three cache sizes each (min, middle, max),
 # lengths 10-40, both cost models and both duration sets, local search at the plan 6.4 budget.
 # For the full plan grid, set capacities to [all] and add 80 to lengths (roughly 12-20 hours).
-# The rows with durations [1, 2, 4] (overlap: true) are E7's other half.
+# The rows with durations [1, 2, 4] (overlap: true) are E7's other half. Those cells run again
+# under delayed reuse (plan V2); without overlap delayed reuse is the same model, so not rerun.
 experiment: E2
 results: experiments/results/e2.jsonl
 figures:
@@ -20,6 +21,7 @@ run:
   lengths: [10, 20, 40]
   costs: [uniform, "linear:1,1"]
   durations: [[1], [1, 2, 4]]
+  reuses: [immediate, delayed]
   policies: [lru, fifo, lfu, cost_aware, random_leaf, random]
   methods: [local_search]
   budgets: [3600]

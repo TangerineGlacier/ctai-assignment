@@ -15,6 +15,7 @@ run:
   lengths: [10, 20]
   costs: [uniform, "linear:1,1"]
   durations: [[1], [1, 2, 4]]
+  reuses: [immediate, delayed]
   policies: [lru, fifo, lfu, cost_aware, random_leaf, random]
   methods: [local_search]
   budgets: [300]

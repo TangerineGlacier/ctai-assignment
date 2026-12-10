@@ -151,20 +151,37 @@ def ratio_vs_evaluations(rows: Iterable[Row], where: Where | None = None) -> Fig
                   logx=True)
 
 
-def ratio_by_overlap(rows: Iterable[Row], where: Where | None = None) -> Figure:
-    """Grouped bars: best ratio per policy, without and with overlapping requests."""
-    series = best(rows, "policy", ("overlap",), where)
+def _policy_bars(
+    rows: Iterable[Row], field: str, groups: Sequence[tuple[Any, str]], title: str,
+    where: Where | None,
+) -> Figure:
+    """Grouped bars: best ratio per policy, one bar per (value of `field`, label) in `groups`."""
+    series = best(rows, "policy", (field,), where)
     policies = sorted({p for points in series.values() for p, _ in points})
-    fig, ax = _axes("Best ratio with and without overlap", "policy", "best ratio")
-    width = 0.4
-    for i, overlap in enumerate((False, True)):
-        got = dict(series.get((overlap,), []))
+    fig, ax = _axes(title, "policy", "best ratio")
+    width = 0.8 / len(groups)
+    for i, (value, label) in enumerate(groups):
+        got = dict(series.get((value,), []))
         heights = [got.get(p, math.nan) for p in policies]
-        offsets = [j + (i - 0.5) * width for j in range(len(policies))]
-        ax.bar(offsets, heights, width, label="overlap" if overlap else "no overlap")
+        offsets = [j + (i - (len(groups) - 1) / 2) * width for j in range(len(policies))]
+        ax.bar(offsets, heights, width, label=label)
     ax.set_xticks(range(len(policies)), policies, rotation=20, ha="right")  # long names overlap
     ax.legend(fontsize="small")
     return fig
+
+
+def ratio_by_overlap(rows: Iterable[Row], where: Where | None = None) -> Figure:
+    """Grouped bars: best ratio per policy, without and with overlapping requests."""
+    return _policy_bars(rows, "overlap", ((False, "no overlap"), (True, "overlap")),
+                        "Best ratio with and without overlap", where)  # fmt: skip
+
+
+def ratio_by_reuse(rows: Iterable[Row], where: Where | None = None) -> Figure:
+    """Grouped bars: best ratio per policy, with immediate reuse (version 1) and delayed reuse
+    (version 2). Filter to overlapping rows: without overlap the two are the same model."""
+    return _policy_bars(rows, "reuse", (("immediate", "immediate reuse"),
+                                        ("delayed", "delayed reuse")),
+                        "Best ratio with immediate and delayed reuse", where)  # fmt: skip
 
 
 def saving_vs_capacity(
@@ -309,7 +326,7 @@ def saving_vs_lru_grid(rows: Iterable[Row], where: Where | None = None) -> Figur
 PLOTS: dict[str, Callable[..., Figure]] = {
     f.__name__: f
     for f in (ratio_vs_length, ratio_vs_capacity, ratio_vs_capacity_share,
-              ratio_vs_evaluations, ratio_by_overlap,
+              ratio_vs_evaluations, ratio_by_overlap, ratio_by_reuse,
               saving_vs_capacity, saving_vs_capacity_per_trace, saving_vs_multiple,
               saving_grid, saving_vs_lru_grid)
 }

@@ -4,5 +4,9 @@ results: experiments/results/smoke/e7.jsonl
 figures:
   - kind: ratio_by_overlap
     output: experiments/results/smoke/e7_overlap.pdf
+    where: {reuse: immediate}
+  - kind: ratio_by_reuse
+    output: experiments/results/smoke/e7_reuse.pdf
+    where: {overlap: true}
 run:
   from: experiments/results/smoke/e2.jsonl
