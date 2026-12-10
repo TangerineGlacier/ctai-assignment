@@ -1,0 +1,30 @@
+# E5 attacker against the hardened policy (E6): every slice of e5_attacker.yaml and
+# e5_attacker_bailian.yaml, same grid and seed, policy hardened only (LRU and LFU are in those
+# two files). Does the policy built against adversarial sequences also resist an attacker?
+experiment: E5
+results: experiments/results/e5_attacker_hardened.jsonl
+figures:
+  - kind: victim_cost_vs_requests
+    output: experiments/figures/e5_attacker_hardened_requests.pdf
+  - kind: victim_cost_vs_pinned
+    output: experiments/figures/e5_attacker_hardened_pinned.pdf
+run:
+  slices:
+    - {name: freeinference, path: data/madsys/freeinference.lcp.zst, requests: 500}
+    - {name: traceA, path: data/bailian/qwen_traceA_blksz_16.jsonl, requests: 2000}
+    - {name: traceA-tpt10, path: data/bailian/qwen_traceA_blksz_16.jsonl, requests: 2000, read: {ticks_per_token: 10}}
+    - {name: traceB, path: data/bailian/qwen_traceB_blksz_16.jsonl, requests: 2000}
+    - {name: traceB-tpt10, path: data/bailian/qwen_traceB_blksz_16.jsonl, requests: 2000, read: {ticks_per_token: 10}}
+    - {name: thinking, path: data/bailian/qwen_thinking_blksz_16.jsonl, requests: 2000}
+    - {name: thinking-tpt10, path: data/bailian/qwen_thinking_blksz_16.jsonl, requests: 2000, read: {ticks_per_token: 10}}
+    - {name: coder, path: data/bailian/qwen_coder_blksz_16.jsonl, requests: 2000}
+    - {name: coder-tpt10, path: data/bailian/qwen_coder_blksz_16.jsonl, requests: 2000, read: {ticks_per_token: 10}}
+  multiples: [1, 2]
+  policies: [hardened]
+  blocks_over_k: [0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32]
+  request_sizes: [median, max]
+  pin_fractions: [0.05, 0.1, 0.25, 0.375, 0.5, 0.625, 0.75, 0.9]
+  thresholds: [0.1, 0.25, 0.5]
+  read_trace: {tick_seconds: 0.001, intern: true, ticks_per_token: 30, base: 1}
+  read_lcp: {tick_us: 1000}
+  seed: 0

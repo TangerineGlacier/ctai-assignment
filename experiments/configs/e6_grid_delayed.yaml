@@ -1,0 +1,23 @@
+# E6 under delayed reuse (plan V2): the overlapping cells of e6_grid.yaml (durations {1, 2, 4})
+# for hardened and lfu with delayed reuse. Without overlap delayed reuse is the same model, so
+# those cells are e6_grid.yaml's. LRU under delayed reuse on the same cells is in the E2 run
+# (e2.jsonl, reuse: delayed), so it is not run again. Rows are labelled E2, as in e6_grid.
+experiment: E2
+results: experiments/results/e6_grid_delayed.jsonl
+figures:
+  - kind: ratio_vs_length
+    output: experiments/figures/e6_grid_delayed_length.pdf
+run:
+  universes: [[3, 2, 0], [3, 2, 2], [3, 4, 0], [3, 4, 2], [3, 8, 0], [3, 8, 2],
+              [4, 2, 0], [4, 2, 2], [4, 4, 0], [4, 4, 2], [4, 8, 0], [4, 8, 2]]
+  capacities: [min, mid, max]
+  lengths: [10, 20, 40]
+  costs: [uniform, "linear:1,1"]
+  durations: [[1, 2, 4]]
+  reuses: [delayed]
+  policies: [lfu, hardened]
+  methods: [local_search]
+  budgets: [3600]
+  seeds: [0]
+  restarts: 3
+  workers: 0
