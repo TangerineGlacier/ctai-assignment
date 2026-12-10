@@ -35,6 +35,7 @@ from prefixadv.analysis import (
     attacker,
     e1,
     hardened_eval,
+    p2_policies,
     patterns,
     plots,
     trace_match,
@@ -44,6 +45,7 @@ plots.PLOTS.update(patterns.PLOTS)
 plots.PLOTS.update(trace_match.PLOTS)
 plots.PLOTS.update(attacker.PLOTS)
 plots.PLOTS.update(hardened_eval.PLOTS)
+plots.PLOTS.update(p2_policies.PLOTS)
 
 EXPERIMENTS = tuple(f"E{i}" for i in range(1, 8))
 
@@ -112,11 +114,15 @@ def load_config(path: str | Path) -> Config:
 # --- run step -------------------------------------------------------------------------------
 # Each experiment's runner reads config.run and writes its rows to config.results.
 def _run_e5(config: Config) -> None:
-    # E5 has two runners (trace_match's pattern counts and attacker's cost curves) and both
-    # write rows labelled experiment='E5', so RUNNERS cannot tell them apart by experiment
-    # alone. Dispatch on the results stem instead: e5_attacker.jsonl is the attacker run.
+    # E5 has three runners (trace_match's pattern counts, attacker's cost curves and
+    # p2_policies' simulated misses on the P2 matches), all writing rows labelled
+    # experiment='E5', so RUNNERS cannot tell them apart by experiment alone. Dispatch on the
+    # results stem instead: e5_attacker.jsonl is the attacker run, e5_p2_policies.jsonl the
+    # policy check.
     if "attacker" in config.results.stem:
         attacker.run_config(config)
+    elif "p2_policies" in config.results.stem:
+        p2_policies.run_config(config)
     else:
         trace_match.run_config(config)
 

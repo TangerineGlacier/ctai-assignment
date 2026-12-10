@@ -1,9 +1,8 @@
-"""Pick the worst E2 sequences per policy for E4 (plan: "send the top 50 E2 sequences").
+"""Pick the worst E2 sequences per policy for E4 (plan §8: "top 50 sequences per policy").
 
-Taking the 50 worst overall would be almost all LFU, whose ratios are far higher than the
-other policies', so this takes the worst few per policy instead: by default 10 each for the
-deterministic policies and 5 each for the randomised ones, 50 in all. Within a policy, rows are
-ranked by ratio, then by gap. Each output row is the full E2 results row, so it carries the
+The 50 worst of each policy, 300 in all; taking the 50 worst overall would be almost all LFU,
+whose ratios are far higher than the other policies'. Within a policy, rows are ranked by
+ratio, then by gap. Each output row is the full E2 results row, so it carries the
 instance (sessions, depth, shared, capacity, cost, durations), both costs, the ratio and the
 sequence with its timing. Only rows with immediate reuse (version 1) are taken, unless
 --reuse says otherwise; rows written before E2 had a reuse axis count as immediate.
@@ -21,7 +20,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-PER_POLICY = {"lru": 10, "fifo": 10, "lfu": 10, "cost_aware": 10, "random_leaf": 5, "random": 5}
+PER_POLICY = dict.fromkeys(("lru", "fifo", "lfu", "cost_aware", "random_leaf", "random"), 50)
 
 
 def top_rows(

@@ -89,7 +89,7 @@ Randomised policies use 10 seeds during the search and 1,000 fresh seeds for the
 - **Mid-sized caches are the most exploitable** (`experiments/figures/e2_capacity.pdf`, with cache size as a share of the universe). For LRU, the median ratio is 1.60 at the smallest K, 1.68 at the middle K and 1.14 at the largest K (one block short of the whole universe), where there is little room to make a policy choose badly.
 - **With two sessions, every policy is optimal.** All 1,152 cells on two-session universes have ratio exactly 1, for every policy, including random. This is not a search failure: an exhaustive check of every short sequence on small two-session universes (2 × 2, 2 × 3 and 2 × 2 + 1, all cache sizes, up to 43,000 sequences, with and without overlap) found no sequence on which LRU, FIFO, LFU or cost_aware pays more than OPT. The reason is simple: with two chains, when a request needs space the only evictable leaf is the tip of the other chain. The requested chain has nothing resident below the request (otherwise the request would not need to admit anything), and the shared prefix is pinned. Every eviction is forced, so every policy, OPT included, makes the same choices and pays the same. The two-session cells are therefore a sanity check, not a measurement.
 
-The worst LRU sequence (4 sessions of depth 8, K = 19, length 40, linear cost, ratio 161/71) shows no simple repeating pattern; E4 analyses the worst sequences: the 10 worst per deterministic policy and the 5 worst per randomised one are in `experiments/handoff/e2_top50.jsonl` (`scripts/e2_top_sequences.py`), and every row in `experiments/results/e2.jsonl` carries its sequence.
+The worst LRU sequence (4 sessions of depth 8, K = 19, length 40, linear cost, ratio 161/71) shows no simple repeating pattern; E4 analyses the worst sequences: the 50 worst per policy are in `experiments/handoff/e2_top50.jsonl` (`scripts/e2_top_sequences.py`), and every row in `experiments/results/e2.jsonl` carries its sequence.
 
 ## E3: Comparing search methods
 
@@ -208,7 +208,7 @@ These closed forms equal the simulator and the exact OPT solvers on all 180 case
 
 ## Sources for the numbers
 
-- The E2, E3 and E7 result files are not in the checkout this report was built from (`experiments/results/` is not committed), so Tables B, C and E were not rechecked at assembly. The six worst ratios of Table B do match `experiments/handoff/e2_top50.jsonl`.
+- The E2, E3 and E7 result files are committed in `experiments/results/` (`e2.jsonl`, `e3.jsonl`, `e7.jsonl`). Tables B, C and E and the counts in the E7 bullets were rechecked against them on 10 Dec 2026, and every value matches.
 - Table A: `python scripts/baseline_table.py` at commit 1c71ea5; seed 0.
 - Table E and the version 2 counts: `python -m prefixadv.experiments experiments/configs/e2.yaml --run` then `e7.yaml`, run 10 Dec 2026 at commit cd78033 (5,616 rows: the 3,744 version 1 cells again and 1,872 version 2 cells). The version 1 rows reproduce the 9 Dec run exactly: Table B and every sequence in `experiments/handoff/e2_top50.jsonl` are identical.
 - Table C and the E3 results: `python -m prefixadv.experiments experiments/configs/e3.yaml --run`, run 10 Dec 2026 at commit 298672d (1,936 rows, about 30 minutes on 15 cores).

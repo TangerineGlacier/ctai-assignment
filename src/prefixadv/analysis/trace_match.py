@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import json
 import random
+import struct
 import time
 from bisect import bisect_left, insort
 from collections import Counter
@@ -112,7 +113,7 @@ def load_jsonl(
     root: dict[int, int] = {}  # chat_id -> the first chat of its parent chain
     blocks, starts, ends, sessions = [], [], [], []
     with Path(path).open() as f:
-        for line in f:
+        for line_no, line in enumerate(f, 1):
             if len(blocks) == requests:
                 break
             if not line.strip():
@@ -127,14 +128,10 @@ def load_jsonl(
             if not chain:
                 raise ValueError(f"{path}: a request has no blocks")
 
-            def tick(value: float) -> int:
-                if tick_seconds is None:
-                    return int(value)
-                return trace_io.to_ticks(value, tick_seconds)
-
-            start = tick(rec["timestamp"])
+            # trace_io's rule: without tick_seconds a time must already be a whole tick
+            start = trace_io._tick(rec["timestamp"], "timestamp", line_no, tick_seconds)
             if "end_timestamp" in rec:
-                end = tick(rec["end_timestamp"])
+                end = trace_io._tick(rec["end_timestamp"], "end_timestamp", line_no, tick_seconds)
             elif ticks_per_token is not None:
                 out_len = rec.get("output_length", 0)
                 end = start + durations.from_output_length([out_len], ticks_per_token, base)[0]
@@ -169,15 +166,24 @@ def load_lcp(path: Path, requests: int, *, session: str = "chat", tick_us: int =
     blocks, starts, ends, sessions = [], [], [], []
     parent = np.full(1024, -1, dtype=np.int64)  # -1: not seen, 0: a root
     stream, proc = trace_io._open_lcp(Path(path))
+    read_to_end = False  # stays False if we stop at `requests` or on an error
     try:
         header = stream.read(trace_io._LCP_HEADER)
-        magic = trace_io.LCP_MAGIC.to_bytes(8, "little")
-        if len(header) != trace_io._LCP_HEADER or not header.startswith(magic):
-            raise ValueError(f"{path}: not an lcp file")
+        if len(header) != trace_io._LCP_HEADER:
+            raise ValueError(f"{path}: not an lcp file (shorter than the header)")
+        start_magic, version = struct.unpack_from("<2Q", header, 0)
+        end_magic = struct.unpack_from("<Q", header, trace_io._LCP_HEADER - 8)[0]
+        if start_magic != trace_io.LCP_MAGIC or end_magic != trace_io.LCP_MAGIC:
+            raise ValueError(f"{path}: not an lcp file (bad magic)")
+        if version != 1:
+            raise ValueError(f"{path}: record layout version {version} is not supported")
         while len(blocks) < requests:
             head = stream.read(trace_io._LCP_REQ.size)
             if not head:
+                read_to_end = True
                 break
+            if len(head) != trace_io._LCP_REQ.size:
+                raise ValueError(f"{path}: truncated request record")
             record = trace_io._LCP_REQ.unpack(head)
             body = stream.read(record[7] * entry.itemsize)
             if len(body) != record[7] * entry.itemsize or not body:
@@ -199,11 +205,13 @@ def load_lcp(path: Path, requests: int, *, session: str = "chat", tick_us: int =
             ends.append(max(record[1] // tick_us, start + 1))
             sessions.append(record[field])
     finally:
-        if proc is not None:
-            proc.kill()
+        if proc is not None and not read_to_end:
+            proc.kill()  # before closing the pipe, so zstd dies by signal, not by an error
         stream.close()
-        if proc is not None:
-            proc.wait()
+        status = proc.wait() if proc is not None else 0
+    # only a full read can blame zstd; otherwise we stopped it, or the real error is raised
+    if read_to_end and status != 0:
+        raise ValueError(f"zstd failed on {path} (exit status {status})")
     if not blocks:
         raise ValueError(f"{path} has no requests")
     return _in_start_order(blocks, starts, ends, sessions)

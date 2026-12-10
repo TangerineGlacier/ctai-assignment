@@ -1,0 +1,16 @@
+# Smoke test for the E5 P2 policy check: two small slices, two multiples. Results and figures
+# go under experiments/results/smoke/, which git ignores. The full run is e5_p2_policies.yaml.
+experiment: E5
+results: experiments/results/smoke/e5_p2_policies.jsonl
+figures:
+  - kind: e5_p2_policies
+    output: experiments/results/smoke/e5_p2_policies.pdf
+run:
+  slices:
+    - {name: freeinference, path: data/madsys/freeinference.lcp.zst, requests: 300}
+    - {name: chutes, path: data/madsys/chutes.lcp.zst, requests: 300}
+  multiples: [0.5, 1]
+  read_lcp: {tick_us: 1000}
+  p2: {windows: [8, 20], counts: [4, 16]}
+  policies: [lfu, hardened, lru]
+  workers: 2

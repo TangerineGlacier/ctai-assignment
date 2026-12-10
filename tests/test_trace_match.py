@@ -1,5 +1,7 @@
 import json
 import random
+import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -186,6 +188,7 @@ def write_lcp(path: Path, records: list[tuple[int, int, int, int, list[int]]]) -
     header = bytearray(trace_io._LCP_HEADER)
     magic = trace_io.LCP_MAGIC.to_bytes(8, "little")
     header[:8], header[-8:] = magic, magic
+    header[8:16] = (1).to_bytes(8, "little")  # record layout version 1, as in the real files
     body = b""
     for start, end, session, user, blocks in records:
         body += trace_io._LCP_REQ.pack(start, end, 0, -1, 0, session, user, len(blocks), 0, 0, 0, 0)
@@ -203,6 +206,52 @@ def test_load_lcp_reads_sessions_in_start_order(tmp_path):
     write_lcp(path, [(0, 1, 1, 1, [1, 2]), (1, 2, 1, 1, [2])])  # 2 under two parents
     with pytest.raises(trace_io.ParentRuleError):
         trace_match.load_lcp(path, 10)
+
+
+def test_load_lcp_rejects_a_truncated_record_or_a_bad_header(tmp_path):
+    path = tmp_path / "t.lcp"
+    write_lcp(path, [(0, 1, 1, 1, [1]), (1, 2, 1, 1, [1, 2])])
+    data = path.read_bytes()
+    path.write_bytes(data[:-50])  # the second record header is cut off
+    with pytest.raises(ValueError, match="truncated request record"):
+        trace_match.load_lcp(path, 10)
+    path.write_bytes(data[:-8])  # its block entries are cut off
+    with pytest.raises(ValueError, match="truncated"):
+        trace_match.load_lcp(path, 10)
+    path.write_bytes(data[: trace_io._LCP_HEADER - 8] + bytes(8) + data[trace_io._LCP_HEADER :])
+    with pytest.raises(ValueError, match="bad magic"):
+        trace_match.load_lcp(path, 10)
+    path.write_bytes(data[:8] + (2).to_bytes(8, "little") + data[16:])
+    with pytest.raises(ValueError, match="version 2"):
+        trace_match.load_lcp(path, 10)
+
+
+@pytest.mark.skipif(shutil.which("zstd") is None, reason="needs the zstd CLI")
+def test_load_lcp_reports_a_damaged_zst_instead_of_a_short_trace(tmp_path):
+    path = tmp_path / "t.lcp"
+    write_lcp(path, [(i, i + 1, i, 1, [3 * i + 1, 3 * i + 2, 3 * i + 3]) for i in range(2000)])
+    subprocess.run(["zstd", "-q", "-f", str(path)], check=True)
+    zst = tmp_path / "t.lcp.zst"
+    assert len(trace_match.load_lcp(zst, 10_000).blocks) == 2000
+    assert len(trace_match.load_lcp(zst, 5).blocks) == 5  # stopping early is not an error
+    data = zst.read_bytes()
+    zst.write_bytes(data[: len(data) * 3 // 4])  # decompresses past the header, then fails
+    with pytest.raises(ValueError, match="zstd failed|truncated"):
+        trace_match.load_lcp(zst, 10_000)
+
+
+def test_load_jsonl_rejects_fractional_ticks_like_trace_io(tmp_path):
+    path = tmp_path / "t.jsonl"
+    rec = {"chat_id": 0, "parent_chat_id": -1, "hash_ids": [1, 2], "timestamp": 3.4,
+           "end_timestamp": 7}  # fmt: skip
+    path.write_text(json.dumps(rec) + "\n")
+    with pytest.raises(ValueError, match="whole number of ticks"):
+        trace_io.read_trace(path)
+    with pytest.raises(ValueError, match="line 1: timestamp must be a whole number of ticks"):
+        trace_match.load_jsonl(path, 10)
+    path.write_text(json.dumps({**rec, "timestamp": 3.0}) + "\n")  # a whole float is a tick
+    trace = trace_match.load_jsonl(path, 10)
+    assert (trace.starts, trace.ends) == ([3], [7])
 
 
 @dataclass

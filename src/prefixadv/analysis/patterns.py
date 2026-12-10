@@ -289,7 +289,7 @@ def behaviour_features(
     window = 2 * sessions
     opt = sum(c for c, _ in schedule)
     opt_before = [frozenset()] + [s for _, s in schedule[:-1]]
-    third = len(seq) // 3
+    third = max(1, len(seq) // 3)  # as in sequence_features; extra[-0:] would be every request
     randomized = make_policy(policy_name).randomized
     runs = []
     for s in range(FRESH_SEED_START, FRESH_SEED_START + (seeds if randomized else 1)):
