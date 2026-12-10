@@ -179,3 +179,65 @@ def test_a_resumed_run_redoes_cells_made_with_other_settings(
     again = adversarial.run_grid(_run(final_seeds=7), "E2", out)
     assert len(calls) == len(full)  # every row was made with final_seeds 5, so none is kept
     assert all(r["settings"]["final_seeds"] == 7 for r in again)
+
+
+def test_reuses_axis_adds_delayed_cells_only_with_overlap() -> None:
+    plain = adversarial.cells(_run())
+    both = adversarial.cells(_run(reuses=["immediate", "delayed"]))
+    assert {c.reuse for c in plain} == {"immediate"}
+    delayed = [c for c in both if c.reuse == "delayed"]
+    assert delayed and all(max(c.durations) > 1 for c in delayed)
+    assert [c for c in both if c.reuse == "immediate"] == plain
+    for bad in (["eventual"], [], "delayed"):
+        with pytest.raises(ValueError, match="reuses"):
+            adversarial.cells(_run(reuses=bad))
+
+
+def test_delayed_reuse_without_overlap_gives_the_immediate_row() -> None:
+    """Why the grid skips delayed reuse when every duration is 1: the row would be the same."""
+    run = _run(universes=[[3, 2, 0]], capacities=["mid"], durations=[[1]])
+    for cell in adversarial.cells(run):
+        delayed = adversarial.Cell(**{**cell.__dict__, "reuse": "delayed"})
+        a = adversarial.run_cell(cell, run, "E2", "x")
+        b = adversarial.run_cell(delayed, run, "E2", "x")
+        assert a is not None and b is not None
+        drop = {"seconds", "reuse"}
+        assert {k: v for k, v in a.items() if k not in drop} == {
+            k: v for k, v in b.items() if k not in drop
+        }
+
+
+def test_delayed_rows_are_scored_under_delayed_reuse() -> None:
+    run = _run(
+        universes=[[3, 2, 0]], capacities=["mid"], durations=[[1, 2, 4]],
+        policies=["lru"], methods=["local_search"], reuses=["delayed"], lengths=[8],
+    )  # fmt: skip
+    (cell,) = adversarial.cells(run)
+    row = adversarial.run_cell(cell, run, "E2", "x")
+    assert row is not None and row["reuse"] == "delayed"
+    inst = Instance(Universe.chains(3, 2, 0), cell.capacity, CostModel(), reuse="delayed")
+    seq = [TimedRequest(tuple(b), s, e) for b, s, e in row["sequence"]]
+    assert str(ratio("lru", seq, inst).ratio) == row["ratio_exact"]
+
+
+def test_rows_from_before_the_reuse_axis_resume_as_immediate() -> None:
+    (cell,) = adversarial.cells(_run(policies=["lru"], methods=["cruel"], durations=[[1]]))
+    row = adversarial.run_cell(cell, _run(), "E2", "x")
+    assert row is not None
+    del row["reuse"]
+    assert adversarial._row_key(row) == adversarial._cell_key(cell)
+
+
+def test_ratio_by_reuse_draws_both_modes() -> None:
+    rows = [
+        {"policy": "lru", "reuse": "immediate", "ratio": 1.5},
+        {"policy": "lru", "reuse": "delayed", "ratio": 1.7},
+        {"policy": "fifo", "reuse": "immediate", "ratio": 1.2},
+    ]
+    fig = plots.ratio_by_reuse(rows)
+    ax = fig.axes[0]
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+        "immediate reuse", "delayed reuse",
+    ]  # fmt: skip
+    heights = [round(p.get_height(), 2) for p in ax.patches]
+    assert heights[:2] == [1.2, 1.5] and heights[3] == 1.7  # fifo has no delayed row: nan

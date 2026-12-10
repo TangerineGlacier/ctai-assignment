@@ -9,6 +9,7 @@ is one cell: one search for one policy on one instance. A cell writes one result
       lengths: [10, 20]
       costs: [uniform, "linear:1,1"]
       durations: [[1], [1, 2, 4]]         # {1} is one-at-a-time; more values allow overlap
+      reuses: [immediate, delayed]        # version 1 and version 2 (plan §2.5); default immediate
       policies: [lru, fifo]
       methods: [local_search]             # random_search, cruel, local_search, beam, mcts
       budgets: [3600]                     # objective evaluations per search
@@ -30,10 +31,15 @@ the git commit (plan §3.3), so E4 can take the worst sequences from it.
 
 cruel reads the cache, so it is skipped for randomised policies (the oblivious rule). It
 spends one evaluation whatever the budget, so in E3 it is a flat baseline.
+
+Delayed reuse is run only on duration sets that allow overlap. With every duration 1, request
+i ends at tick i + 1, before request i + 1 starts, so every block is ready by the next start
+and version 2 is version 1: the same search would return the same row.
 """
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import subprocess
@@ -50,7 +56,7 @@ from prefixadv.adversary.local_search import LocalSearch
 from prefixadv.adversary.mcts import MCTS
 from prefixadv.adversary.objective import FINAL_SEEDS, Objective
 from prefixadv.adversary.random_search import RandomSearch
-from prefixadv.model import CostModel, Instance, Universe
+from prefixadv.model import REUSE_MODES, CostModel, Instance, Universe
 from prefixadv.policies.base import available, make_policy
 
 if TYPE_CHECKING:
@@ -73,6 +79,7 @@ class Cell:
     method: str
     budget: int
     seed: int
+    reuse: str = "immediate"
 
 
 def capacities(universe: Universe, depth: int, shared: int, spec: list[Any]) -> list[int]:
@@ -103,7 +110,8 @@ def capacities(universe: Universe, depth: int, shared: int, spec: list[Any]) -> 
 
 def cells(run: dict[str, Any]) -> list[Cell]:
     """Every cell of the grid, in a fixed order. Combinations that are invalid by rule (cruel
-    on a randomised policy) are left out."""
+    on a randomised policy) or identical to another cell (delayed reuse without overlap) are
+    left out."""
     def need(key: str) -> list[Any]:
         value = run.get(key)
         if not isinstance(value, list) or not value:
@@ -119,26 +127,24 @@ def cells(run: dict[str, Any]) -> list[Cell]:
             raise ValueError(f"run: unknown method {m!r}; expected one of {METHODS}")
     for c in need("costs"):
         CostModel.parse(c)
+    reuses = run.get("reuses", ["immediate"])
+    if not isinstance(reuses, list) or not reuses or not set(reuses) <= set(REUSE_MODES):
+        raise ValueError(f"run: 'reuses' must be a non-empty list of {REUSE_MODES}, got {reuses!r}")
     randomised = {p for p in policies if make_policy(p).randomized}
 
     out = []
     for sessions, depth, shared in need("universes"):
         uni = Universe.chains(sessions, depth, shared)
-        for k in capacities(uni, depth, shared, need("capacities")):
-            for n in need("lengths"):
-                for cost in need("costs"):
-                    for durs in need("durations"):
-                        for policy in policies:
-                            for method in methods:
-                                if method == "cruel" and policy in randomised:
-                                    continue
-                                for budget in need("budgets"):
-                                    for seed in run.get("seeds", [0]):
-                                        out.append(Cell(
-                                            sessions, depth, shared, k, n, cost,
-                                            tuple(sorted(set(durs))), policy, method,
-                                            budget, seed,
-                                        ))  # fmt: skip
+        for k, n, cost, durs, reuse, policy, method, budget, seed in itertools.product(
+            capacities(uni, depth, shared, need("capacities")), need("lengths"), need("costs"),
+            need("durations"), reuses, policies, methods, need("budgets"), run.get("seeds", [0]),
+        ):
+            if method == "cruel" and policy in randomised:
+                continue
+            if reuse == "delayed" and max(durs) == 1:
+                continue
+            out.append(Cell(sessions, depth, shared, k, n, cost, tuple(sorted(set(durs))),
+                            policy, method, budget, seed, reuse))  # fmt: skip
     return out
 
 
@@ -171,6 +177,7 @@ def run_cell(cell: Cell, run: dict[str, Any], experiment: str, commit: str) -> d
         Universe.chains(cell.sessions, cell.depth, cell.shared),
         cell.capacity,
         CostModel.parse(cell.cost),
+        reuse=cell.reuse,
     )
     t0 = time.perf_counter()
     finds = _method(cell, run).search(
@@ -236,12 +243,12 @@ def _row_key(row: dict) -> tuple:
     """The cell a results row came from."""
     return (row["sessions"], row["depth"], row["shared"], row["capacity"], row["length"],
             row["cost"], tuple(row["durations"]), row["policy"], row["method"],
-            row["evaluations"], row["seed"])  # fmt: skip
+            row["evaluations"], row["seed"], row.get("reuse", "immediate"))  # fmt: skip
 
 
 def _cell_key(c: Cell) -> tuple:
     return (c.sessions, c.depth, c.shared, c.capacity, c.length, c.cost, c.durations,
-            c.policy, c.method, c.budget, c.seed)  # fmt: skip
+            c.policy, c.method, c.budget, c.seed, c.reuse)  # fmt: skip
 
 
 def run_grid(run: dict[str, Any], experiment: str, results: Path) -> list[dict]:
@@ -333,8 +340,9 @@ def run_config(config: Config) -> None:
 
 
 def run_e7(config: Config) -> None:
-    """E7 reuses E2's rows (plan §8: every E2 cell with durations {1} and with {1, 2, 4}),
-    relabelled as E7. `run: {from: <E2 results file>}`."""
+    """E7 reuses E2's rows (plan §8: every E2 cell with durations {1} and with {1, 2, 4}, and
+    the overlapping ones again under delayed reuse), relabelled as E7. `run: {from: <E2
+    results file>}`."""
     source = config.run.get("from")
     if not source:
         raise ValueError("E7: run.from must name E2's results file")
