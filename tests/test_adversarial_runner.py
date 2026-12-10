@@ -241,3 +241,45 @@ def test_ratio_by_reuse_draws_both_modes() -> None:
     ]  # fmt: skip
     heights = [round(p.get_height(), 2) for p in ax.patches]
     assert heights[:2] == [1.2, 1.5] and heights[3] == 1.7  # fifo has no delayed row: nan
+
+
+def test_budget_free_methods_run_once_per_instance() -> None:
+    run = _run(methods=["cruel", "exhaustive", "local_search"], budgets=[10, 20],
+               seeds=[0, 1], policies=["lru"], exhaustive_limit=5000)  # fmt: skip
+    got = adversarial.cells(run)
+    by_method: dict[str, list] = {}
+    for c in got:
+        by_method.setdefault(c.method, []).append(c)
+    assert len(by_method["local_search"]) == 2 * 2 * 2  # budgets x seeds x durations
+    assert len(by_method["cruel"]) == len(by_method["exhaustive"]) == 2  # once per duration set
+    assert {c.budget for c in by_method["cruel"]} == {20}  # the largest budget
+    assert {c.budget for c in by_method["exhaustive"]} == {5000}
+    assert {c.seed for c in by_method["cruel"]} == {0}
+
+
+def test_grids_merge_over_the_run_and_run_each_cell_once() -> None:
+    run = _run(policies=["lru"], durations=[[1]], grids=[
+        {"universes": [[3, 2, 0]], "capacities": [3], "methods": ["exhaustive", "cruel"]},
+        {"universes": [[3, 2, 0]], "capacities": [3], "methods": ["cruel"]},  # a repeat
+        {"universes": [[2, 2, 0]], "lengths": [4]},
+    ])  # fmt: skip
+    got = adversarial.cells(run)
+    keys = [(c.sessions, c.capacity, c.length, c.method) for c in got]
+    assert keys == [(3, 3, 6, "exhaustive"), (3, 3, 6, "cruel"),
+                    (2, 3, 4, "local_search"), (2, 3, 4, "cruel")]  # fmt: skip
+    with pytest.raises(ValueError, match="apply to the whole run"):
+        adversarial.cells(_run(grids=[{"restarts": 5}]))
+    with pytest.raises(ValueError, match="grids"):
+        adversarial.cells(_run(grids=[]))
+
+
+def test_exhaustive_cells_give_the_true_maximum(tmp_path: Path) -> None:
+    run = _run(universes=[[3, 2, 0]], capacities=[3], lengths=[5], durations=[[1]],
+               policies=["lfu"], methods=["exhaustive", "local_search"], budgets=[50],
+               exhaustive_limit=10_000)  # fmt: skip
+    rows = adversarial.run_grid(run, "E3", tmp_path / "e3.jsonl")
+    best = {r["method"]: r["ratio"] for r in rows}
+    assert best["local_search"] <= best["exhaustive"]
+    too_small = {**run, "exhaustive_limit": 10, "methods": ["exhaustive"]}
+    with pytest.raises(ValueError, match="more than the budget"):
+        adversarial.run_grid(too_small, "E3", tmp_path / "small.jsonl")
