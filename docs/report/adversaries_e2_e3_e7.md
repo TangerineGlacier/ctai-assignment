@@ -141,6 +141,31 @@ The worst LRU sequence (4 sessions of depth 8, K = 19, length 40, linear cost, r
 
 This agrees with the plan's first check, but E3 suggests much of the drop comes from the search rather than from the model. With overlap, the move set is three times larger, and at a fixed budget local search finds less. Given 10⁵ evaluations, local search reaches the same ratio with and without overlap on the §6.4 instance (LRU 1.80 against 1.79, LFU 6.33 in both). So the honest conclusion is narrower: on these instances we found no evidence that overlap makes policies worse relative to OPT, and some of its apparent protective effect is a harder search, not a real protection.
 
+### Delayed reuse (version 2)
+
+**Setup.** Under version 2 a block admitted by a miss is pending until the request that computed it ends, and a request that needs a pending block pays for it again (plan §2.5). Every overlapping E2 cell (durations {1, 2, 4}) is run again under delayed reuse, with the same search, budget and seed: 1,872 cells. Cells with every duration 1 are not rerun, because there each request ends before the next starts, every block is ready in time, and version 2 is version 1.
+
+**Results.** Delayed reuse makes every policy much easier to exploit (`experiments/figures/e7_reuse.pdf`).
+
+| policy | worst, immediate | worst, delayed | median, immediate | median, delayed | delayed higher / lower / equal |
+|---|---|---|---|---|---|
+| LRU | 2.203 | **3.634** (149/41) | 1.593 | 2.335 | 212 / 0 / 4 |
+| cost_aware | 2.348 | 3.634 | 1.600 | 2.356 | 212 / 0 / 4 |
+| FIFO | 2.245 | 3.198 | 1.568 | 2.333 | 210 / 0 / 6 |
+| random_leaf | 2.044 | 3.093 | 1.520 | 2.134 | 211 / 1 / 4 |
+| random | 1.850 | 2.463 | 1.374 | 1.738 | 212 / 0 / 4 |
+| LFU | 4.980 | 6.000 | 2.333 | 2.725 | 190 / 16 / 10 |
+
+*Table E. E7, overlapping cells with three or four sessions, immediate against delayed reuse. Worst is over every cell; medians and counts are over the 216 cells per policy with three or four sessions. Randomised policies are scored on 1,000 fresh seeds.*
+
+- **Delayed reuse raises the ratio in 1,247 of the 1,296 cells** with three or four sessions, lowers it in 17 and leaves it equal in 32. The mean rise per cell is 0.59, and it grows with length: 0.42 at length 10, 0.61 at 20 and 0.73 at 40.
+- **LRU's worst ratio rises from 2.20 to 3.63**, well above its no-overlap worst of 2.27. Under version 1, overlap gave the adversary nothing (above); under version 2 it gives a lot. With delayed reuse, overlapping sequences beat the best no-overlap sequence of the same cell in 1,150 of 1,296 cells.
+- **Two sessions still give ratio 1**, as the forced-eviction argument in E2 predicts: delayed reuse changes what a miss costs, not which leaf can be evicted.
+- **The mechanism is a miss paid several times.** OPT keeps the blocks that are about to be reused, so it rarely recomputes anything that several requests then need. A policy that evicts such a block makes the next request recompute it, and every request that starts before that one ends pays for it again. On the worst LRU sequence for 4 × 2 with K = 4 (uniform cost, length 40), OPT costs 9 under both versions, while LRU costs 16 under immediate reuse and 32 under delayed reuse. At one point four overlapping requests for the same block arrive at ticks 8–11: after LRU's eviction all four pay, where immediate reuse would charge only the first. With durations of at most 4 and one start per tick, one recomputation can be paid by at most four requests, which bounds this amplification on our grid.
+- **The randomised policies suffer least.** The mean rise per cell is 0.35 for random and 0.58 for random_leaf, against 0.69–0.72 for LRU, FIFO and cost_aware (and 0.50 for LFU). LFU is still the most exploitable (6.00), and the randomised policies still the least (random_leaf 3.09, random 2.46). Among the others the order shifts: LRU and cost_aware tie at 3.63, ahead of FIFO at 3.20, where under immediate reuse cost_aware and FIFO were slightly worse than LRU.
+
+This matters for real engines: SGLang and vLLM publish a prefix only once its prefill finishes (`docs/delayed_reuse.md`), so a burst of requests that share an evicted prefix all recompute it. Worst cases for those engines are measured better by version 2 than by version 1: on our grid the median ratio is about 1.5 times higher (LRU 2.34 against 1.59) and LRU's worst about 1.65 times higher.
+
 ## Lower-bound family for LRU
 
 **The cycle family.** Take m sessions of depth D below a shared prefix of length s, and a cache that holds the prefix and every session but one: K = s + (m − 1)D. Request the sessions' full paths in a cycle, 1, 2, …, m, 1, 2, …, one at a time, n requests in all. Every request uses the prefix, so the prefix is never evicted and each session acts like one page of size D in classical paging with m pages and m − 1 slots. Let P be the cost of the prefix and S the cost of one session's D blocks.
@@ -172,6 +197,7 @@ These closed forms equal the simulator and the exact OPT solvers on all 180 case
 ## Sources for the numbers
 
 - Table A: `python scripts/baseline_table.py` at commit 1c71ea5; seed 0.
+- Table E and the version 2 counts: `python -m prefixadv.experiments experiments/configs/e2.yaml --run` then `e7.yaml`, run 10 Dec 2026 at commit cd78033 (5,616 rows: the 3,744 version 1 cells again and 1,872 version 2 cells). The version 1 rows reproduce the 9 Dec run exactly: Table B and every sequence in `experiments/handoff/e2_top50.jsonl` are identical.
 - Tables B and C and the E7 counts: `python -m prefixadv.experiments experiments/configs/{e2,e3,e7}.yaml --run`, run 9 Dec 2026. Results are in `experiments/results/`, one row per cell. E2 was interrupted by a reboot and resumed: 463 rows carry commit 1c71ea5 and 3,281 carry 0a36488, which differ only in the resume step of the runner, not in the search or the scoring.
 - The two-session check: an exhaustive enumeration over every sequence of length 4–6 (about 20 s); the forced-eviction argument in E2 makes it a confirmation rather than the evidence.
 - Lower-bound family, Table D and its figure: `python scripts/lower_bound.py` (about 13 s), which first checks the closed forms against the exact solvers.
