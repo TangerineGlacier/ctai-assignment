@@ -5,14 +5,10 @@ M6), with the material each part draws on. Owner: Vyoman. Started 8 Dec 2026.
 
 Other report drafts live in `docs/report/` (E1 and limitations: `docs/report/e1_and_limitations.md`).
 
-| part | status | waits on |
-|---|---|---|
-| 1.1 On-demand eviction is optimal | sketch below; tests confirm it | nothing |
-| 1.2 Session-level eviction is NP-hard | reduction sketched below; reference to verify | nothing |
-| 1.3 Block-level eviction, holes: polynomial | proof below | nothing |
-| 1.3 Block-level eviction, leaf-only: open | evidence collected below | nothing |
-| 1.4 Lower-bound family for LRU | baseline below; prefix-specific family not started | Tejas's adversary search |
-| 2 Report sections | sources mapped below | 1.1–1.4 |
+**Update 10 Dec:** the theory is written out in `docs/report/theory.md` (all of 1.1–1.4), the
+model and OPT sections in `docs/report/model_and_opt.md`, and `scripts/build_report.py` merges
+the drafts into `docs/report/final_report.md`. The sketches below are kept as working notes;
+where they differ, `theory.md` is the newer text. Everything there still needs a human read.
 
 ## 1. Theory (plan M5)
 
@@ -32,7 +28,7 @@ block is always a leaf, and the number of blocks removed is unchanged. If a requ
 that point, b is now a hit where the original schedule paid for it, so drop the postponed eviction:
 the schedule only gets cheaper.
 
-**Covers:** version 1, holes (simpler: any unpinned block may go), and version 2 (pending blocks
+**Covers** (see `theory.md` for the corrected version 2 argument): version 1, holes (simpler: any unpinned block may go), and version 2 (pending blocks
 are pinned, rule 13 in `docs/delayed_reuse.md`, so the argument is unchanged).
 
 **Evidence already in the tests:** brute force that may evict any extra blocks at every start
@@ -75,19 +71,20 @@ optimum is OPT. Solving an LP is polynomial, so holes OPT is polynomial.
   Programming*).
 - Evidence: the LP alone gave the exact optimum in 600/600 random cases, and `gap.opt_cost`
   solves holes OPT as a plain LP (128 sessions × depth 16 × 2,560 requests in 1.1 s).
-- This covers immediate reuse only. Version 2 adds hit variables bounded by several gap
-  variables, which breaks the interval structure.
+- This covers immediate reuse only: version 2 is defined for prefix-closed caches only
+  (rule 14).
 
 **Leaf-only: open.** Neither a reduction nor a polynomial algorithm. Evidence for the write-up:
 
 - The prefix rows (child kept only if its parent is) break the interval structure. The LP
-  relaxation is fractional in 13–19% of small random cases, below OPT by up to 12%
-  (`docs/opt_solvers.md`).
+  optimum was below OPT in 15% and 14% of 3,000 small random cases without and with overlap,
+  by up to 17% and 16% (`docs/report/theory.md` §3.2).
 - Exact solvers: the DP is exponential in practice (frontier 3,665 states and 18 s at 6 × 8 with
-  80 requests). The gap ILP reaches about 60,000 variables (real trace slices of a few thousand
-  requests) within a minute, and times out beyond.
-- The LP bounds still met (proving OPT) on every real trace slice tried, and were never more than
-  0.91% apart on random cases: hard instances, if they exist, are not common.
+  80 requests). On three real slices with 34,015 to 60,657 variables the gap ILP did not finish
+  within 60 s (`docs/opt_solvers.md`).
+- The LP bounds met on six of seven real-slice settings (0.005% apart on the seventh), and were
+  within 1% on the larger random benchmark sequences: hard instances, if they exist, were not
+  common in what we tried.
 
 ### 1.4 Lower-bound family for LRU's ratio
 
@@ -110,7 +107,7 @@ the search cannot reach.
 | section | content | sources |
 |---|---|---|
 | Model | rules 1–9; how the model maps to SGLang (leaf-only) and vLLM (holes); where it differs (admission under pressure, decode growth, end times as inputs) | plan §2, `docs/real_systems.md` |
-| OPT | the solvers and when each is used; the gap program and why it is exact; holes as an LP; scaling numbers; LRU/OPT on real trace slices (1.003–1.29) | `docs/opt_solvers.md` |
+| OPT | the solvers and when each is used; the gap program and why it is exact; holes as an LP; scaling numbers; LRU/OPT on real trace slices (1.08–1.29 in the table there) | `docs/opt_solvers.md` |
 | Version 2 | why it exists (SGLang publishes blocks after prefill); rules 5′ and 10–14; what it costs on real traces (up to 0.07 of saving, thinking trace most) | `docs/delayed_reuse.md`, `docs/e1_findings.md` ("Version 2: delayed reuse") |
 | Theory | 1.1–1.4 above | this file |
 | E1 and limitations | drafted by Nishumbh | `docs/report/e1_and_limitations.md`, `docs/e1_findings.md` |

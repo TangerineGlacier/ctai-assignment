@@ -19,8 +19,8 @@ construction of [randomization] (paths sharing a prefix and differing in their l
 whose leaf-LRU bound K - L + 1 is exactly m - 1.
 
 The formulas are checked against the exact solvers in tests/test_lower_bound.py and by
-scripts/lower_bound.py; the OPT formula is the classical Belady count, still to be proved for
-the prefix model (the exact solvers agree on every case tried).
+scripts/lower_bound.py. The OPT formula is the classical Belady count; that it holds in the
+prefix-closed model is Theorem 3 of docs/report/theory.md (it fails with holes).
 """
 
 from __future__ import annotations
