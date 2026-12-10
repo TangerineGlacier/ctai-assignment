@@ -30,7 +30,20 @@ from typing import Any
 
 import yaml
 
-from prefixadv.analysis import adversarial, e1, plots
+from prefixadv.analysis import (
+    adversarial,
+    attacker,
+    e1,
+    hardened_eval,
+    patterns,
+    plots,
+    trace_match,
+)
+
+plots.PLOTS.update(patterns.PLOTS)
+plots.PLOTS.update(trace_match.PLOTS)
+plots.PLOTS.update(attacker.PLOTS)
+plots.PLOTS.update(hardened_eval.PLOTS)
 
 EXPERIMENTS = tuple(f"E{i}" for i in range(1, 8))
 
@@ -98,10 +111,23 @@ def load_config(path: str | Path) -> Config:
 
 # --- run step -------------------------------------------------------------------------------
 # Each experiment's runner reads config.run and writes its rows to config.results.
+def _run_e5(config: Config) -> None:
+    # E5 has two runners (trace_match's pattern counts and attacker's cost curves) and both
+    # write rows labelled experiment='E5', so RUNNERS cannot tell them apart by experiment
+    # alone. Dispatch on the results stem instead: e5_attacker.jsonl is the attacker run.
+    if "attacker" in config.results.stem:
+        attacker.run_config(config)
+    else:
+        trace_match.run_config(config)
+
+
 RUNNERS: dict[str, Callable[[Config], None]] = {
     "E1": e1.run_config,
     "E2": adversarial.run_config,
     "E3": adversarial.run_config,
+    "E4": patterns.run_config,
+    "E5": _run_e5,
+    "E6": hardened_eval.run_config,
     "E7": adversarial.run_e7,  # reuses E2's rows
 }
 

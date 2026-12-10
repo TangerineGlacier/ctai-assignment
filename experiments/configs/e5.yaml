@@ -1,0 +1,20 @@
+# E5 Patterns: how often the real traces show the two adversarial patterns (reuse just
+# beyond capacity, and switches to the stalest open session), against null orders.
+experiment: E5
+results: experiments/results/e5.jsonl
+figures:
+  - kind: e5_patterns
+    output: experiments/figures/e5_patterns.pdf
+run:
+  slices:
+    - {name: traceA, path: data/bailian/qwen_traceA_blksz_16.jsonl, requests: 4000}
+    - {name: traceB, path: data/bailian/qwen_traceB_blksz_16.jsonl, requests: 4000}
+    - {name: thinking, path: data/bailian/qwen_thinking_blksz_16.jsonl, requests: 3000}
+    - {name: coder, path: data/bailian/qwen_coder_blksz_16.jsonl, requests: 3000}
+    - {name: freeinference, path: data/madsys/freeinference.lcp.zst, requests: 2000}
+    - {name: chutes, path: data/madsys/chutes.lcp.zst, requests: 2000}
+  multiples: [0.5, 1, 2, 4, 8]
+  read_trace: {tick_seconds: 0.001, intern: true, ticks_per_token: 30, base: 1}
+  read_lcp: {tick_us: 1000}
+  seeds: 10
+  seed: 0

@@ -133,8 +133,10 @@ def test_cli_missing_results_exits_1(tmp_path: Path, capsys: pytest.CaptureFixtu
 
 
 def test_cli_run_flag_without_runner_exits_1(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Every experiment E1-E7 has a runner now; remove one to exercise the error path.
+    monkeypatch.delitem(experiments.RUNNERS, "E4")
     code, _, err = run(capsys, str(write_config(tmp_path, experiment="E4")), "--run")
     assert code == 1
     assert "no runner for E4 yet" in err
@@ -146,10 +148,15 @@ def test_cli_usage_error_exits_2(capsys: pytest.CaptureFixture[str]) -> None:
     assert e.value.code == 2
 
 
-@pytest.mark.parametrize("name", ["e1.yaml", "e2.yaml", "e3.yaml", "e7.yaml"])
+@pytest.mark.parametrize(
+    "name", ["e1.yaml", "e2.yaml", "e3.yaml", "e4.yaml", "e5.yaml", "e5_attacker.yaml",
+             "e6.yaml", "e7.yaml"]
+)
 def test_shipped_configs_are_valid(name: str) -> None:
     cfg = experiments.load_config(REPO / "experiments" / "configs" / name)
-    assert cfg.experiment == name.removesuffix(".yaml").upper()
+    # e5_attacker.yaml is a second E5 config: experiment is the part before the underscore,
+    # while its results file keeps the full stem (e5_attacker.jsonl).
+    assert cfg.experiment == name.removesuffix(".yaml").split("_")[0].upper()
     assert cfg.results == Path("experiments/results") / name.replace(".yaml", ".jsonl")
 
 
@@ -164,11 +171,14 @@ def test_run_must_be_a_mapping(tmp_path: Path) -> None:
         experiments.load_config(write_config(tmp_path, run=[1]))
 
 
-def test_e1_runner_is_registered() -> None:
-    from prefixadv.analysis import e1
+def test_runners_are_registered() -> None:
+    from prefixadv.analysis import e1, hardened_eval, patterns
 
     assert experiments.RUNNERS["E1"] is e1.run_config
-    assert "E4" not in experiments.RUNNERS  # E2, E3 and E7: tests/test_adversarial_runner.py
+    assert experiments.RUNNERS["E4"] is patterns.run_config
+    assert experiments.RUNNERS["E6"] is hardened_eval.run_config
+    assert callable(experiments.RUNNERS["E5"])  # dispatches trace_match vs attacker
+    # E2, E3 and E7: tests/test_adversarial_runner.py
 
 
 def test_cli_reports_a_failed_subprocess(

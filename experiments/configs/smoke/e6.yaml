@@ -1,0 +1,34 @@
+# Smoke test for the E6 pipeline: one tiny search grid (budget 30, length 20), the fixed
+# patterns for its universe, and two tiny trace slices. Results and figures go under
+# experiments/results/smoke/, which git ignores.
+experiment: E6
+results: experiments/results/smoke/e6.jsonl
+figures:
+  - kind: e6_worst_ratio
+    output: experiments/results/smoke/e6_worst.pdf
+    where: {overlap: false, reuse: immediate}
+  - kind: e6_trace_saving
+    output: experiments/results/smoke/e6_trace.pdf
+run:
+  policies: [lfu, hardened, lru]
+  search:
+    grids:
+      - {universes: [[3, 2, 0]], capacities: [4], lengths: [20]}
+    costs: [uniform]
+    durations: [[1]]
+    methods: [local_search]
+    budgets: [30]
+    seeds: [0]
+    restarts: 1
+    search_seeds: 2
+    final_seeds: 10
+    workers: 1
+  traces:
+    slices:
+      - {name: traceA, path: data/bailian/qwen_traceA_blksz_16.jsonl, requests: 200}
+      - {name: freeinference, path: data/madsys/freeinference.lcp.zst, requests: 200}
+    multiples: [1, 2]
+    read_trace: {tick_seconds: 0.001, intern: true, ticks_per_token: 30, base: 1}
+    read_lcp: {tick_us: 1000}
+    seed: 0
+    workers: 1

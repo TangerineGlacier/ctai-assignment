@@ -1,0 +1,40 @@
+# E6 Hardened: the hardened policy against lfu (its base) and lru — fresh adversarial
+# search per policy, the fixed pattern sequences the search misses, and compute saving on
+# the E1 trace slices. Search settings (restarts/seeds/search_seeds/final_seeds/workers)
+# sit at the top of `search`, one level above `grids`, as run_grid requires.
+experiment: E6
+results: experiments/results/e6.jsonl
+figures:
+  - kind: e6_worst_ratio
+    output: experiments/figures/e6_worst.pdf
+    where: {overlap: false, reuse: immediate}
+  - kind: e6_trace_saving
+    output: experiments/figures/e6_trace.pdf
+run:
+  policies: [lfu, hardened, lru]
+  search:
+    grids:
+      - {universes: [[3, 2, 0]], capacities: [4], lengths: [40, 80, 160]}
+      - {universes: [[4, 2, 0]], capacities: [6], lengths: [40, 80, 160]}
+    costs: [uniform]
+    durations: [[1]]
+    methods: [local_search]
+    budgets: [3600]
+    seeds: [0]
+    restarts: 3
+    search_seeds: 10
+    final_seeds: 1000
+    workers: 6
+  traces:
+    slices:
+      - {name: traceA, path: data/bailian/qwen_traceA_blksz_16.jsonl, requests: 4000}
+      - {name: traceB, path: data/bailian/qwen_traceB_blksz_16.jsonl, requests: 4000}
+      - {name: thinking, path: data/bailian/qwen_thinking_blksz_16.jsonl, requests: 3000}
+      - {name: coder, path: data/bailian/qwen_coder_blksz_16.jsonl, requests: 3000}
+      - {name: freeinference, path: data/madsys/freeinference.lcp.zst, requests: 2000}
+      - {name: chutes, path: data/madsys/chutes.lcp.zst, requests: 2000}
+    multiples: [0.5, 1, 2, 4, 8]
+    read_trace: {tick_seconds: 0.001, intern: true, ticks_per_token: 30, base: 1}
+    read_lcp: {tick_us: 1000}
+    seed: 0
+    workers: 6

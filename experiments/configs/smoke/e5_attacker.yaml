@@ -1,0 +1,18 @@
+# Smoke test for the E5 attacker pipeline: two tiny slices, one per trace reader.
+# Results and figures go under experiments/results/smoke/, which git ignores.
+experiment: E5
+results: experiments/results/smoke/e5_attacker.jsonl
+figures:
+  - kind: victim_cost_vs_requests
+    output: experiments/results/smoke/e5_attacker_requests.pdf
+  - kind: victim_cost_vs_pinned
+    output: experiments/results/smoke/e5_attacker_pinned.pdf
+run:
+  slices:
+    - {name: traceA, path: data/bailian/qwen_traceA_blksz_16.jsonl, requests: 200}
+    - {name: freeinference, path: data/madsys/freeinference.lcp.zst, requests: 200}
+  multiples: [1, 2]
+  policies: [lru, lfu]
+  read_trace: {tick_seconds: 0.001, intern: true, ticks_per_token: 30, base: 1}
+  read_lcp: {tick_us: 1000}
+  seed: 0

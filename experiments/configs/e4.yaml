@@ -1,0 +1,11 @@
+# E4 Anatomy: what the worst sequences found by E2 have in common, and how their cost
+# amplifies under repetition. Input is the top-50 E2 sequences per policy.
+experiment: E4
+results: experiments/results/e4.jsonl
+figures:
+  - kind: e4_features
+    output: experiments/figures/e4_features.pdf
+  - kind: e4_amplification
+    output: experiments/figures/e4_amplification.pdf
+run:
+  inputs: [experiments/handoff/e2_top50.jsonl]

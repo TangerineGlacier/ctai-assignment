@@ -1,0 +1,20 @@
+# Smoke test for the E4 pipeline: two sequences per policy at tiny baselines.
+# Results and figures go under experiments/results/smoke/, which git ignores.
+experiment: E4
+results: experiments/results/smoke/e4.jsonl
+figures:
+  - kind: e4_features
+    output: experiments/results/smoke/e4_features.pdf
+  - kind: e4_amplification
+    output: experiments/results/smoke/e4_amplification.pdf
+run:
+  inputs: [experiments/handoff/e2_top50.jsonl]
+  top: 2
+  baseline: 5
+  behaviour_baseline: 2
+  amplify_baseline: 1
+  copies: 2
+  cycle_copies: 2
+  max_period: 4
+  seeds: 2
+  seed: 0
