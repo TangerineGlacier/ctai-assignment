@@ -37,7 +37,8 @@ Where the plan gives no final tie-break (LFU and cost_aware), we fall back to th
 - **beam** keeps the w best prefixes by their current ratio, extends each by every legal move, and keeps the best w again until the sequences reach full length. The width is the largest that fits the budget (length × w × alphabet size evaluations). Ties are broken in a seeded random order: every short prefix has ratio 1, because cold misses cost the policy and OPT the same, and breaking those ties by position kept near-identical prefixes.
 - **mcts** is UCT over prefixes. Each iteration selects a promising prefix, adds one untried move, completes the sequence with random legal moves and scores it. A node's value is the best reward seen below it rather than the mean of standard UCT, because the adversary wants the single worst sequence; on the §6.4 instance this matched the mean for LRU and found much worse sequences for LFU (3.17–3.40 against 1.85–2.60 at 20,000 evaluations). Fully explored subtrees are skipped.
 
-beam and mcts never read the cache, so both are valid for randomised policies. The plan suggests that they extend OPT incrementally with the DP's step function; ours call the full objective, which gives the same scores and budget accounting, only more slowly. Exhaustive search (plan §6.3) is not included.
+beam and mcts never read the cache, so both are valid for randomised policies. The plan suggests that they extend OPT incrementally with the DP's step function; ours call the full objective, which gives the same scores and budget accounting, only more slowly. 
+- **exhaustive** scores every legal sequence, so it gives the true maximum, but only on short sequences over small universes. It skips sequences that differ only by renaming the sessions (they have the same OPT, and the same cost for every deterministic policy, since no policy ever breaks a tie between two sessions' leaves by block id), and it tries only the shortest of the durations that end after the last start (an end after the last start affects nothing). On three sessions this divides the count by about 6, and with durations {1, 2, 4} by about 4.5 more; a test checks that the pruned search finds the same maximum as scoring every legal sequence.
 
 **Validation.** Plan §6.4 reports a scratch run on three sessions of depth 4 with K = 6, uniform cost, LRU and every duration 1. Our implementation reproduces it at seed 0 (`scripts/baseline_table.py`, about 10 s):
 
@@ -51,7 +52,7 @@ beam and mcts never read the cache, so both are valid for randomised policies. T
 
 The table is identical whether OPT comes from the DP or from brute force. Random sequences are rarely bad: their mean ratio stays close to 1 and grows slowly with length. Local search finds much worse sequences, and its advantage grows with length.
 
-**What the ratios mean.** Every search here is a heuristic, so a ratio it finds is a lower bound on the policy's worst case for that instance: some sequence is at least that bad. Exhaustive search over short sequences would give the true maximum.
+**What the ratios mean.** Every search here is a heuristic, so a ratio it finds is a lower bound on the policy's worst case for that instance: some sequence is at least that bad. Exhaustive search gives the true maximum on the smallest E3 instance, and there every method reaches it (E3).
 
 ## E2: Worst ratios per policy
 
@@ -94,37 +95,48 @@ The worst LRU sequence (4 sessions of depth 8, K = 19, length 40, linear cost, r
 
 **Question.** Which search method finds bad sequences fastest, and does more budget keep helping?
 
-**Setup.** The plan §6.4 instance (3 × 4, K = 6, length 20, uniform cost), without and with overlap, for LRU and LFU. We run all five methods at budgets of 10², 10³, 10⁴ and 10⁵ evaluations, with three search seeds each, for 240 runs. cruel uses one evaluation at every budget, so it appears as a flat line.
+**Setup.** Three fixed instances, each without and with overlap, for LRU and LFU, uniform cost (plan §8):
 
-**Results.** Table C gives the best ratio over the three seeds; Figures `experiments/figures/e3_evaluations_lru.pdf` and `e3_evaluations_lfu.pdf` plot it per policy.
+- **small:** 3 sessions of depth 2, K = 3, length 6. Exhaustive search gives the true maximum: 7,808 sequences without overlap, 542,401 with.
+- **the plan §6.4 instance:** 3 × 4, K = 6, length 20.
+- **larger:** 4 sessions of depth 4 under a shared prefix of 2 (18 blocks), K = 11, length 20.
 
-| policy, overlap | method | 10² | 10³ | 10⁴ | 10⁵ |
+random_search, local_search, beam and mcts run at budgets of 10², 10³, 10⁴ and 10⁵ evaluations with 10 search seeds each. cruel and exhaustive depend on neither the budget nor the seed, so each runs once per instance; they are flat lines in the figures. In all, 1,936 runs. The figures (`experiments/figures/e3_evaluations_lru.pdf`, `e3_evaluations_lfu.pdf`) show the mean over the 10 seeds, with a band from the worst seed to the best.
+
+**Results on the smallest instance: every method reaches the true maximum.** Exhaustive search finds 7/5 for LRU and 3/2 for LFU, the same with and without overlap. Without overlap, local search reaches it on every seed from 10³ evaluations (7 of 10 seeds for LRU at 10²), and beam and MCTS by 10⁴. With overlap, local search needs 10⁴ (8 of 10 for LRU at 10³), MCTS 10⁴ for LRU and 10⁵ for LFU, and beam 10⁵. cruel finds 6/5. So on an instance where we know the answer, the searches find it, and a search that has stopped improving is a reasonable sign that it is close.
+
+| instance, policy, overlap | method | 10² | 10³ | 10⁴ | 10⁵ |
 |---|---|---|---|---|---|
-| LRU, no | random_search | 1.42 | 1.50 | 1.58 | 1.58 |
-| LRU, no | local_search | **1.50** | **1.67** | 1.71 | **1.79** |
-| LRU, no | beam | 1.27 | 1.50 | **1.73** | **1.79** |
-| LRU, no | mcts | 1.44 | 1.50 | 1.61 | 1.75 |
-| LRU, yes | random_search | **1.43** | 1.43 | 1.44 | 1.47 |
-| LRU, yes | local_search | 1.40 | **1.61** | **1.71** | **1.80** |
-| LRU, yes | beam | 1.00 | 1.11 | 1.44 | 1.40 |
-| LRU, yes | mcts | 1.38 | 1.41 | 1.54 | 1.62 |
-| LFU, no | random_search | 1.61 | 1.86 | 2.19 | 2.60 |
-| LFU, no | local_search | **2.33** | 3.33 | 5.67 | **6.33** |
-| LFU, no | beam | 1.20 | **4.67** | **6.33** | 6.22 |
-| LFU, no | mcts | 1.71 | 1.91 | 3.40 | 3.40 |
-| LFU, yes | random_search | 1.33 | 1.46 | 1.64 | 1.91 |
-| LFU, yes | local_search | **1.40** | **2.89** | **5.33** | **6.33** |
-| LFU, yes | beam | 1.25 | 1.22 | 3.29 | 5.50 |
-| LFU, yes | mcts | 1.36 | 1.50 | 1.67 | 3.75 |
+| 3 × 4, LRU, no | random_search | 1.40 ± 0.04 | 1.46 ± 0.04 | 1.53 ± 0.02 | 1.59 ± 0.02 |
+| | local_search | **1.46 ± 0.05** | **1.64 ± 0.03** | **1.72 ± 0.03** | **1.79 ± 0.01** |
+| | beam | 1.16 ± 0.08 | 1.38 ± 0.13 | 1.71 ± 0.01 | **1.79 ± 0.00** |
+| | mcts | 1.42 ± 0.05 | 1.48 ± 0.03 | 1.54 ± 0.03 | 1.69 ± 0.05 |
+| 3 × 4, LRU, yes | random_search | 1.28 ± 0.05 | 1.39 ± 0.06 | 1.43 ± 0.03 | 1.47 ± 0.02 |
+| | local_search | **1.36 ± 0.03** | **1.55 ± 0.04** | **1.66 ± 0.03** | **1.76 ± 0.03** |
+| | beam | 1.08 ± 0.10 | 1.11 ± 0.08 | 1.21 ± 0.09 | 1.38 ± 0.11 |
+| | mcts | 1.32 ± 0.06 | 1.37 ± 0.04 | 1.43 ± 0.05 | 1.54 ± 0.07 |
+| 3 × 4, LFU, no | random_search | 1.55 ± 0.06 | 1.74 ± 0.09 | 1.92 ± 0.12 | 2.34 ± 0.21 |
+| | local_search | **1.85 ± 0.25** | **3.09 ± 0.42** | **5.21 ± 0.36** | **6.33 ± 0.00** |
+| | beam | 1.16 ± 0.14 | 2.38 ± 1.54 | 4.18 ± 1.50 | 5.80 ± 0.60 |
+| | mcts | 1.48 ± 0.11 | 1.73 ± 0.09 | 3.08 ± 0.48 | 3.30 ± 0.25 |
+| 3 × 4, LFU, yes | random_search | 1.38 ± 0.15 | 1.48 ± 0.11 | 1.60 ± 0.06 | 1.77 ± 0.09 |
+| | local_search | **1.44 ± 0.10** | **2.19 ± 0.32** | **4.16 ± 0.64** | **5.45 ± 0.70** |
+| | beam | 1.10 ± 0.10 | 1.14 ± 0.10 | 1.53 ± 0.74 | 2.67 ± 1.56 |
+| | mcts | 1.35 ± 0.08 | 1.48 ± 0.11 | 1.61 ± 0.08 | 3.23 ± 0.60 |
+| 4 × 4 + 2, LRU, no | local_search | **1.53 ± 0.08** | **1.75 ± 0.06** | **1.95 ± 0.04** | **2.07 ± 0.03** |
+| | beam | 1.18 ± 0.08 | 1.34 ± 0.22 | 1.76 ± 0.10 | 2.05 ± 0.09 |
+| 4 × 4 + 2, LRU, yes | local_search | **1.39 ± 0.06** | **1.65 ± 0.07** | **1.87 ± 0.05** | **2.00 ± 0.04** |
+| 4 × 4 + 2, LFU, no | local_search | **1.71 ± 0.23** | **2.50 ± 0.25** | **3.48 ± 0.32** | **3.78 ± 0.27** |
+| | beam | 1.20 ± 0.12 | 1.99 ± 0.56 | 2.59 ± 0.71 | 3.55 ± 0.45 |
+| 4 × 4 + 2, LFU, yes | local_search | **1.45 ± 0.11** | **1.96 ± 0.18** | **3.05 ± 0.35** | **3.54 ± 0.22** |
 
-*Table C. E3, best ratio over three seeds on the plan §6.4 instance (3 × 4, K = 6, length 20). Bold: best at that budget. cruel finds 1.29 in every case.*
+*Table C. E3, mean ± standard deviation of the ratio found over 10 search seeds. Bold: the highest mean at that budget. For the larger instance only local search and, where it comes close, beam are shown; the figures have every method. cruel finds 1.29 on 3 × 4 and 1.55 on 4 × 4 + 2 for both policies.*
 
-- **Local search is the most reliable method.** It is best or tied in 12 of the 16 policy, overlap and budget combinations, and no method found a worse sequence than its best at 10⁵.
-- **Beam search is strongest at middle budgets without overlap.** It matches or beats local search at 10³–10⁴ (LFU at 10³: 4.67 against 3.33) and ties it at 10⁵. It is weak at 10², where its width shrinks to one, and with overlap: the move set is three times larger, so the width that fits the budget is a third, and a beam that commits to early prefixes suffers more. Beam search can also do worse with a larger budget (LRU with overlap: 1.44 at 10⁴, 1.40 at 10⁵; LFU without overlap: 6.33 and 6.22): a wider beam keeps different prefixes and breaks ties in a different random order, so it is not guaranteed to find what a narrower one found.
-- **MCTS beats random search but not local search.** With random rollouts, the reward of a prefix is a noisy signal for these small instances; local search's direct edits to complete sequences use the budget better.
-- **More budget keeps helping local search.** It improves at every step up to 10⁵ evaluations, and the best sequences in the 10⁵ runs were found late (after 22,000–92,000 evaluations), so it has not converged. Random search with LRU plateaus at 1.58 from 10⁴ on.
-- **cruel is weak.** Greedy choice finds 1.29 in every case, below random search at 100 evaluations. Making the policy miss now is not the same as setting up later misses.
-- For comparison, E2's budget of 3,600 evaluations lies between the 10³ and 10⁴ columns, so E2's ratios are not the end of what local search can find.
+- **Local search is the best method.** It has the highest mean at every budget on every instance, policy and overlap setting, with one exception (the smallest instance, LRU with overlap at 10², where MCTS has 1.253 against 1.248); beam matches it to two decimals at 10⁵ on 3 × 4 for LRU without overlap. Its spread over seeds is small for LRU (at most ±0.04 at 10⁵), and for LFU on 3 × 4 every seed reaches 6.33 at 10⁵.
+- **More budget keeps helping.** Local search still improves from 10⁴ to 10⁵ on every instance but the smallest, so E2's ratios (3,600 evaluations, between the 10³ and 10⁴ columns) are lower bounds that more search would raise.
+- **Beam is unreliable.** It can match local search without overlap at 10⁵, and its best seed is sometimes the best of all (4 × 4 + 2, LRU 2.15 against 2.12; LFU 4.36 against 4.27), but its spread is large (LFU on 3 × 4 at 10³: 2.38 ± 1.54) and with overlap it falls apart: on 4 × 4 + 2 with overlap it is below random search at every budget. With 54 moves, every short prefix ties at ratio 1, so the beam is filled by its random tie-break. Both policies' beams then follow the same random path: on that instance at 10⁵, LRU's and LFU's beams end on the same sequence for 9 of 10 seeds. It can also do worse with a larger budget (LFU with overlap on 4 × 4 + 2: 1.59 at 10⁴, 1.32 at 10⁵), because a wider beam keeps different prefixes and breaks ties differently.
+- **MCTS is little better than random search until 10⁵ evaluations.** Up to 10⁴ its mean is within about 0.05 of random search's for LRU, sometimes below it; at 10⁵ it pulls ahead (LRU on 3 × 4: 1.69 against 1.59), and for LFU it jumps late (3.23 at 10⁵ on 3 × 4 with overlap, from 1.61 at 10⁴). With random rollouts, a prefix's reward is a noisy signal on these instances.
+- **cruel is a weak baseline,** below random search at 10² on 3 × 4 and the small instance. On 4 × 4 + 2 it does better (1.55): above random search and MCTS at 10², about level with them at 10³, and above beam up to 10³, but far below local search. Making the policy miss now is not the same as setting up later misses.
 
 ## E7: Does overlap help the adversary?
 
@@ -139,7 +151,7 @@ The worst LRU sequence (4 sessions of depth 8, K = 19, length 40, linear cost, r
 - random_leaf is the most neutral: overlap is higher in 103 cells and lower in 113.
 - The drop grows with length: the mean difference per cell is −0.05 at length 10, −0.10 at 20 and −0.17 at 40.
 
-This agrees with the plan's first check, but E3 suggests much of the drop comes from the search rather than from the model. With overlap, the move set is three times larger, and at a fixed budget local search finds less. Given 10⁵ evaluations, local search reaches the same ratio with and without overlap on the §6.4 instance (LRU 1.80 against 1.79, LFU 6.33 in both). So the honest conclusion is narrower: on these instances we found no evidence that overlap makes policies worse relative to OPT, and some of its apparent protective effect is a harder search, not a real protection.
+This agrees with the plan's first check, but E3 suggests much of the drop comes from the search rather than from the model. With overlap, the move set is three times larger, and at a fixed budget local search finds less. Given 10⁵ evaluations, the best of ten local-search seeds on the §6.4 instance is the same with and without overlap (LRU 1.80, LFU 6.33), though the mean over seeds is still lower with overlap (LRU 1.76 against 1.79, LFU 5.45 against 6.33). On E3's smallest instance, where exhaustive search gives the exact answer, overlap does not change the true maximum at all (7/5 for LRU, 3/2 for LFU). So the honest conclusion is narrower: on these instances we found no evidence that overlap makes policies worse relative to OPT, and some of its apparent protective effect is a harder search, not a real protection.
 
 ### Delayed reuse (version 2)
 
@@ -198,7 +210,8 @@ These closed forms equal the simulator and the exact OPT solvers on all 180 case
 
 - Table A: `python scripts/baseline_table.py` at commit 1c71ea5; seed 0.
 - Table E and the version 2 counts: `python -m prefixadv.experiments experiments/configs/e2.yaml --run` then `e7.yaml`, run 10 Dec 2026 at commit cd78033 (5,616 rows: the 3,744 version 1 cells again and 1,872 version 2 cells). The version 1 rows reproduce the 9 Dec run exactly: Table B and every sequence in `experiments/handoff/e2_top50.jsonl` are identical.
-- Tables B and C and the E7 counts: `python -m prefixadv.experiments experiments/configs/{e2,e3,e7}.yaml --run`, run 9 Dec 2026. Results are in `experiments/results/`, one row per cell. E2 was interrupted by a reboot and resumed: 463 rows carry commit 1c71ea5 and 3,281 carry 0a36488, which differ only in the resume step of the runner, not in the search or the scoring.
+- Table C and the E3 results: `python -m prefixadv.experiments experiments/configs/e3.yaml --run`, run 10 Dec 2026 at commit 298672d (1,936 rows, about 30 minutes on 15 cores).
+- Table B and the E7 counts: `python -m prefixadv.experiments experiments/configs/{e2,e3,e7}.yaml --run`, run 9 Dec 2026. Results are in `experiments/results/`, one row per cell. E2 was interrupted by a reboot and resumed: 463 rows carry commit 1c71ea5 and 3,281 carry 0a36488, which differ only in the resume step of the runner, not in the search or the scoring.
 - The two-session check: an exhaustive enumeration over every sequence of length 4–6 (about 20 s); the forced-eviction argument in E2 makes it a confirmation rather than the evidence.
 - Lower-bound family, Table D and its figure: `python scripts/lower_bound.py` (about 13 s), which first checks the closed forms against the exact solvers.
 - Timings used for the grid choice: local search on this machine (20 logical cores), measured 8–9 Dec.
