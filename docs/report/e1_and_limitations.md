@@ -94,8 +94,8 @@ the cache.
 
 **Worst cases.** Apart from the exhaustive search on E3's smallest instance and the proved cycle
 family, every adversarial ratio is a lower bound found by a heuristic search on small universes
-(at most four sessions of depth 8), and more budget still raises them. E2 covers a core grid, not
-the plan's full one.
+(at most four sessions of depth 8), and more budget still raises them. E2's tables, E4, E6 and
+E7 use a core grid; the plan's full grid was run as a check (Table B′), and changes no conclusion.
 
 **Theory.** Hardness is shown for session-level eviction only; the block-level, prefix-closed case
 is open. The lower-bound family does not use depth: its ratio is the paging bound counted in

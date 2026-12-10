@@ -25,6 +25,8 @@ PLACE = {
     "E2: Worst ratios per policy": [
         ("e2_length", "E2: worst ratio found against sequence length."),
         ("e2_capacity", "E2: ratio found against cache size as a share of the universe.")],
+    "The plan's full grid": [
+        ("e2_full_length", "E2 on the full grid: worst ratio found against sequence length.")],
     "E3: Comparing search methods": [
         ("e3_evaluations_lru", "E3, LRU: ratio found against evaluations."),
         ("e3_evaluations_lfu", "E3, LFU: ratio found against evaluations.")],
