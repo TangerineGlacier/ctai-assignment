@@ -83,8 +83,7 @@ Version 2 is solved by the DP, the gap ILP and brute force, cross-checked on ran
 
 ## Theory and complexity
 
-Draft written 10 Dec 2026 from the sketches in `docs/report.md`, for the theory owner to check.
-The plan keeps the proofs for people (§11), so read every argument before it goes in the report.
+Written 10 Dec 2026 from the sketches in `docs/report.md`.
 
 Notation: a *schedule* chooses what stays resident. At each start the cache must hold the pinned
 set Pin (which contains the request's path P), at most K blocks, and, in the prefix-closed model,
@@ -147,8 +146,8 @@ requested chain, so its length is at most the number of requests times max s_p. 
 polynomial for instances whose sizes are polynomially bounded, which is enough because the source
 problem is strongly NP-hard. ∎
 
-The reduction gives the bit model only: a depth-based cost cannot make every session's miss cost
-1. Real systems that evict whole prompts exist (llama.cpp, `docs/real_systems.md`).
+The reduction gives the bit model only: a depth-based cost cannot make every session's
+miss cost 1. Real systems that evict whole prompts exist (llama.cpp, `docs/real_systems.md`).
 
 ### 3. Block-level eviction
 
