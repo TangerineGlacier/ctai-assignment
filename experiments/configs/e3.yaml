@@ -1,24 +1,38 @@
-# E3 Search methods: best ratio against evaluations (1e2 to 1e5), per method.
-# The plan 6.4 instance, without and with overlap, for LRU and LFU, three search seeds each.
-# Every search method, including beam and mcts.
+# E3 Search methods: ratio found against evaluations (1e2 to 1e5), per method (plan §8).
+# Three fixed instances, without and with overlap, for LRU and LFU, 10 search seeds each; the
+# figures show the mean over seeds with the worst-to-best band. Exhaustive search runs on the
+# smallest instance as the ceiling (7,808 sequences without overlap, 542,401 with).
+# cruel and exhaustive do not depend on the budget or seed, so they run once per instance.
 experiment: E3
 results: experiments/results/e3.jsonl
 figures:  # one per policy: LFU's much higher ratios would hide LRU's method comparison
-  - kind: ratio_vs_evaluations
+  - kind: ratio_vs_evaluations_grid
     output: experiments/figures/e3_evaluations_lru.pdf
     where: {policy: lru}
-  - kind: ratio_vs_evaluations
+  - kind: ratio_vs_evaluations_grid
     output: experiments/figures/e3_evaluations_lfu.pdf
     where: {policy: lfu}
 run:
-  universes: [[3, 4, 0]]
-  capacities: [6]
-  lengths: [20]
   costs: [uniform]
   durations: [[1], [1, 2, 4]]
   policies: [lru, lfu]
   methods: [random_search, cruel, local_search, beam, mcts]
   budgets: [100, 1000, 10000, 100000]
-  seeds: [0, 1, 2]
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
   restarts: 3
+  exhaustive_limit: 1000000
   workers: 0
+  grids:
+    # Smallest: three sessions of depth 2, K = 3, length 6. Exhaustive is the true maximum.
+    - universes: [[3, 2, 0]]
+      capacities: [3]
+      lengths: [6]
+      methods: [exhaustive, random_search, cruel, local_search, beam, mcts]
+    # The plan §6.4 instance.
+    - universes: [[3, 4, 0]]
+      capacities: [6]
+      lengths: [20]
+    # Larger: four sessions of depth 4 under a shared prefix of 2, the middle cache size.
+    - universes: [[4, 4, 2]]
+      capacities: [mid]
+      lengths: [20]
