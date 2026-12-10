@@ -13,11 +13,14 @@ In short:
   safe. Where P2 did match, on freeinference, LFU misses 1.3 to 1.5 times as often as LRU inside
   the matches and the same amount elsewhere.
 - On the freeinference slice one extra user can raise the others' cost many times over if it can
-  hold most of the cache pinned, and up to nearly three times by flooding the cache. On the one
-  Bailian slice we tried (traceA), the increase is at most 14%.
+  hold most of the cache pinned, and up to nearly three times by flooding the cache. On the four
+  Bailian slices the increase is at most 33% from flooding and 72% from pinning, since they have
+  far less reuse to destroy.
 - The hardened policy removes LFU's stale-count failure on the sequences we tried. It is not better
   than LRU in the worst case. On the trace cells it is higher than LFU on average but lower in 6 of
-  30. On the E2 grid its worst ratio found is 2.44, against 8.73 for LFU and 2.27 for LRU.
+  30. On the E2 grid its worst ratio found is 2.44, against 8.73 for LFU and 2.27 for LRU, and it
+  stays with LRU under delayed reuse (3.88 against 3.63; LFU 6.00). Against an attacker it behaves
+  like LRU: it does not keep LFU's resistance to flooding.
 
 ## E4: what the bad sequences have in common
 
@@ -370,6 +373,26 @@ duration model.
   far less reuse to destroy: freeinference's ceiling is 13 to 30 (its victims' cost could rise
   13- to 30-fold), against at most 1.0 on these slices.
 
+**Against hardened** (`experiments/configs/e5_attacker_hardened.yaml`, every slice above, E6's
+policy). Largest increase on the grid, LRU / LFU / hardened:
+
+| slice | K | eviction | pinning | cost without attacker |
+|---|---|---|---|---|
+| freeinference | 1x | 176% / 46% / 178% | 1774% / 1051% / 1789% | 117,379 / 191,013 / 116,419 |
+| freeinference | 2x | 186% / 42% / 175% | 1914% / 1705% / 1913% | 84,995 / 94,917 / 85,070 |
+| traceB | 2x | 21% / 11% / 22% | 31% / 34% / 32% | 56,412 / 55,370 / 56,015 |
+| thinking | 1x | 33% / 20% / 31% | 71% / 58% / 71% | 226,038 / 244,362 / 225,558 |
+| coder | 2x | 24% / 15% / 22% | 56% / 56% / 56% | 389,911 / 390,058 / 389,509 |
+
+The other Bailian settings follow the same pattern. Hardened behaves like LRU against the attacker,
+within 2.5 points of LRU's eviction damage on every Bailian setting and within 12 points on
+freeinference. It does not keep LFU's resistance to a flood: on freeinference LFU's damage is a
+quarter of theirs. With counts capped at 2 and aged, past use protects a block little, so
+hardened ranks blocks much as LRU does (with a cap of 1 it is LRU), and the attacker's new blocks
+displace old victim blocks as they would under LRU. In exchange it keeps LRU's cost without an attacker, while
+LFU's is 63% higher on freeinference at 1x. Pinning hurts all three about equally, since pinned
+blocks cannot be evicted by any policy.
+
 ## E6: the hardened policy
 
 **The policy** (`src/prefixadv/policies/hardened.py`) is LFU with two changes. A block's count is
@@ -446,14 +469,32 @@ LRU it is practically tied on these traces and has a worse exact worst case on t
 above. Nothing here is a strong reason to prefer it to LRU.
 
 The design and the cap were chosen with the help of a search that misses the worst sequences, so we
-do not claim it is the best variant. E6 has no results under delayed reuse.
+do not claim it is the best variant.
+
+**Delayed reuse.** E6's 216 overlapping grid cells (three or four sessions, durations {1, 2, 4})
+were rerun for hardened and LFU with delayed reuse (`experiments/configs/e6_grid_delayed.yaml`);
+LRU's rows on the same cells are from the E2 run.
+
+| policy | worst, immediate | worst, delayed | median, immediate | median, delayed | worst delayed at length 10 / 20 / 40 |
+|---|---|---|---|---|---|
+| LFU | 4.98 | 6.00 | 2.33 | 2.73 | 3.00 / 4.57 / 6.00 |
+| hardened | 2.25 | 3.88 | 1.66 | 2.33 | 3.10 / 3.59 / 3.88 |
+| LRU | 2.20 | 3.63 | 1.59 | 2.34 | 2.86 / 3.14 / 3.63 |
+
+Delayed reuse raises every policy's ratios, and hardened stays with LRU, well below LFU. Hardened
+is below LFU in 181 of the 216 cells, equal in 21 and above it in 14 (by at most 0.52). Against LRU
+it is now even: above in 76 cells, equal in 54, below in 86, with the same median, where under
+immediate reuse on these cells it was above in 132 and below in 40. Its worst delayed ratio,
+31/8, is on the smallest universe (3 sessions of depth 2, K = 3, uniform cost, length 40). So
+the change does not lose its benefit under version 2, though it still gives nothing over LRU.
 
 ## Deviations from the plan, and what is pending
 
 Deviations:
 
 - freeinference is split by session, not by user id.
-- E5's attacker covers five traces (not chutes) and two policies at two capacities.
+- E5's attacker covers five traces (not chutes) and three policies (LRU, LFU, hardened) at two
+  capacities.
 - E6 searches with one seed. Its grid leaves out the two-session universes (every policy has
   ratio 1 there) and takes LRU from the E2 run instead of repeating it.
 
@@ -461,24 +502,23 @@ Pending:
 
 - A pattern test whose windows grow with K, so that P1 has power at trace scale, and a null order
   for P2 that keeps sessions bursty.
-- The attacker on chutes and on more policies.
-- Hardened under delayed reuse.
+- The attacker on chutes, FIFO and cost_aware.
 
 ## Sources
 
 - Results: `experiments/results/e4.jsonl` (900 rows), `e5.jsonl` (240 rows), `e5_tpt10.jsonl`
-  (160 rows), `e5_attacker.jsonl` (420 rows), `e5_attacker_bailian.jsonl` (878 rows),
+  (160 rows), `e5_attacker.jsonl` (420 rows), `e5_attacker_bailian.jsonl` (878 rows), `e5_attacker_hardened.jsonl` (649 rows),
   `e5_p2_policies.jsonl` (240 rows), `e6.jsonl` (144 rows), `e6_grid.jsonl` (864
-  rows). The E6 files were first written from trees with uncommitted changes; a rerun from a clean
+  rows), `e6_grid_delayed.jsonl` (432 rows, commit 9e6eb92). The E6 files were first written from trees with uncommitted changes; a rerun from a clean
   checkout of `06c0259` gave the same rows apart from the commit stamp and timings, and replaced
-  them. `e5_attacker.jsonl` and `e5_attacker_bailian.jsonl` are concatenations of one run per
+  them. `e5_attacker.jsonl`, `e5_attacker_bailian.jsonl` and `e5_attacker_hardened.jsonl` are concatenations of one run per
   slice, in config order, kept in `experiments/results/parts/`. Slices are independent and the
   rows carry no stamp, so this is the file a single run writes; a rerun of traceA on the current
   code reproduced its 146 rows exactly.
 - Code: `analysis/patterns.py`, `adversary/amplify.py`, `analysis/trace_match.py`,
   `analysis/p2_policies.py`, `analysis/attacker.py`, `policies/hardened.py`,
   `analysis/hardened_eval.py` under `src/prefixadv/`.
-- Run each of `experiments/configs/{e4,e5,e5_tpt10,e5_p2_policies,e5_attacker,e5_attacker_bailian,e6,e6_grid}.yaml` with
+- Run each of `experiments/configs/{e4,e5,e5_tpt10,e5_p2_policies,e5_attacker,e5_attacker_bailian,e5_attacker_hardened,e6,e6_grid,e6_grid_delayed}.yaml` with
   `python -m prefixadv.experiments <config> --run`; without `--run` only the figures are redrawn.
   The E4 input, `experiments/handoff/e2_top50.jsonl`, is written by `scripts/e2_top_sequences.py`
   from `e2.jsonl`, and the annotated examples by `scripts/e4_examples.py`.
@@ -486,5 +526,6 @@ Pending:
   computed with the code above, outside the experiment runners; they have no result file.
 - Figures in `experiments/figures/`: `e4_features.pdf`, `e4_amplification.pdf`, `e5_patterns.pdf`,
   `e5_tpt10_patterns.pdf`, `e5_p2_policies.pdf`, `e5_attacker_requests.pdf`, `e5_attacker_pinned.pdf`,
-  `e5_attacker_bailian_requests.pdf`, `e5_attacker_bailian_pinned.pdf`, `e6_worst.pdf`, `e6_trace.pdf`, `e6_grid_length.pdf`, `e6_grid_capacity.pdf`.
+  `e5_attacker_bailian_requests.pdf`, `e5_attacker_bailian_pinned.pdf`,
+  `e5_attacker_hardened_requests.pdf`, `e5_attacker_hardened_pinned.pdf`, `e6_grid_delayed_length.pdf`, `e6_worst.pdf`, `e6_trace.pdf`, `e6_grid_length.pdf`, `e6_grid_capacity.pdf`.
   `e5_patterns.pdf` shows one setting only: K = 0.5x, P1 window 40, P2 window 20 and count 4.
