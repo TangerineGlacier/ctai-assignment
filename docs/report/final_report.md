@@ -1,6 +1,6 @@
 # Adversarial stress-testing of prefix-cache eviction
 
-Sreevatsan, Nishumbh Shah, Tejas Prasad, Vyoman Jain
+Komandur Sridhar Sreevatsan (1012332), Vyoman Jain (1012539), Tejas Prasad (1012328), Nishumbh Shah (1012439)
 
 Computational Thinking for AI, group project
 

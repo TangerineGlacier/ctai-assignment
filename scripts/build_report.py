@@ -48,7 +48,8 @@ def build() -> str:
     ]
     head = (
         "# Adversarial stress-testing of prefix-cache eviction\n\n"
-        "Sreevatsan, Nishumbh Shah, Tejas Prasad, Vyoman Jain\n\n"
+        "Komandur Sridhar Sreevatsan (1012332), Vyoman Jain (1012539), Tejas Prasad (1012328), "
+        "Nishumbh Shah (1012439)\n\n"
         "Computational Thinking for AI, group project\n"
     )
     return head + "\n" + "\n".join(demote(p) for p in parts)

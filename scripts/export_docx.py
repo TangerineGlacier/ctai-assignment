@@ -24,7 +24,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from export_report import number_figures, place_figures
 
 TITLE = "Adversarial Stress-Testing of Prefix-Cache Eviction"
-AUTHORS = "Komandur Sridhar Sreevatsan, Vyoman Jain, Tejas Prasad and Nishumbh Shah"
+AUTHORS = [  # name and student ID, one title-page line each
+    "Komandur Sridhar Sreevatsan (1012332)",
+    "Vyoman Jain (1012539)",
+    "Tejas Prasad (1012328)",
+    "Nishumbh Shah (1012439)",
+]
 AFFILIATION = "Singapore University of Technology and Design"
 COURSE = "Computational Thinking for AI"
 DATE = "December 11, 2026"
@@ -164,7 +169,7 @@ def assemble() -> str:
         "::: {custom-style=\"Title Page Spacer\"}", "&nbsp;", ":::", "",
         f"::: {{custom-style=\"Title\"}}\n{TITLE}\n:::", "",
         *(f"::: {{custom-style=\"Title Page Line\"}}\n{line}\n:::\n"
-          for line in [AUTHORS, AFFILIATION, COURSE, DATE]),
+          for line in [*AUTHORS, AFFILIATION, COURSE, DATE]),
     ])  # fmt: skip
     references = "## References\n\n" + "\n".join(
         f'::: {{custom-style="Reference Entry"}}\n{r}\n:::\n' for r in REFERENCES
