@@ -1,6 +1,6 @@
 # Experiment map: the paper's experiments and the code
 
-The paper (`docs/paper/paper.md`) groups the work into six experiments by the question each one
+The report (`Adversarial-Prefix-Cache-Eviction-Report.docx`, with its PDF, in this folder) groups the work into six experiments by the question each one
 answers. The plan and the code still use E1 to E7 and stretch goal B. This file maps one to the
 other. Configs are in `experiments/configs/`, results in `experiments/results/`, figures in
 `experiments/figures/`. A config runs with `python -m prefixadv.experiments <config> --run`.

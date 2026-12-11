@@ -2,7 +2,7 @@
 # trace, at multiples of the slice's peak pinned blocks. Rows labelled '(PrefixSim)' are PrefixSim
 # on the same requests at the same sizes. Below 1x our simulator admits what fits and counts the
 # overflowed blocks as misses, while PrefixSim skips requests larger than the cache and leaves
-# them out of every count (D5, docs/e1_findings.md).
+# them out of every count (D5, docs/notes/e1_findings.md).
 experiment: E1
 results: experiments/results/e1.jsonl
 run:

@@ -1,4 +1,4 @@
-"""scripts/e4_examples.py: the annotated E4 examples in docs/m4_findings.md are up to date."""
+"""scripts/e4_examples.py: the annotated E4 examples in docs/notes/m4_findings.md are up to date."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ _spec.loader.exec_module(examples)
 
 def test_findings_hold_the_generated_tables() -> None:
     handoff = ROOT / "experiments" / "handoff" / "e2_top50.jsonl"
-    out = ROOT / "docs" / "m4_findings.md"
+    out = ROOT / "docs" / "notes" / "m4_findings.md"
     assert examples.main(["--handoff", str(handoff), "--out", str(out), "--check"]) == 0
 
 

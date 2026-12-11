@@ -1,5 +1,5 @@
 # E5 Realism, P2 check: does LFU actually lose on the P2 matches? LFU, hardened and LRU are
-# simulated on the two slices where P2 matched (docs/m4_findings.md), and their repeat misses
+# simulated on the two slices where P2 matched (docs/notes/m4_findings.md), and their repeat misses
 # (a block admitted twice inside one window whose blocks fit in K) are summed inside the
 # matches and inside control windows (two-session runs that fit but do not match).
 # Same slices, multiples, read arguments and P2 windows/counts as e5.yaml.

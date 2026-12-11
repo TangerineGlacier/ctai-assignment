@@ -9,6 +9,7 @@ __pycache__/
 # Never commit (plan section 11)
 data/
 external/
+# Results are ignored by default; the ones the report uses are added with `git add -f`
 experiments/results/
 
 # OS

@@ -1,4 +1,4 @@
-"""E5, realism: does LFU actually lose on the P2 matches? (docs/m4_findings.md, "Pending").
+"""E5, realism: does LFU actually lose on the P2 matches? (docs/notes/m4_findings.md, "Pending").
 
 `trace_match` counts P2 windows from the request order alone: a run of `window` requests from
 exactly two sessions whose F distinct blocks fit in K, next to H blocks used at least `count`

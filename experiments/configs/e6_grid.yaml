@@ -1,6 +1,6 @@
 # E6, the plan §8 half that e6.yaml leaves out: the E2 grid for hardened and lfu (its base).
 # Two-session universes are dropped (every policy has ratio 1 there). LRU on the same grid is
-# the E2 run (Table B of docs/report/adversaries_e2_e3_e7.md), so it is not run again. Rows
+# the E2 run (experiments/results/e2.jsonl), so it is not run again. Rows
 # are written by the E2 runner and so are labelled E2; the file name keeps them apart.
 experiment: E2
 results: experiments/results/e6_grid.jsonl

@@ -1,7 +1,7 @@
 # E1 under version 2, delayed reuse (docs/delayed_reuse.md): the same slices and cache sizes
 # as e1_mooncake.yaml (Mooncake), but a block is reusable only once the request that computed it
 # has ended. No PrefixSim rows: PrefixSim has no delayed reuse. mc_arxiv is left out (it duplicates
-# mc_toolagent; docs/e1_findings.md).
+# mc_toolagent; docs/notes/e1_findings.md).
 experiment: E1
 results: experiments/results/e1_mooncake_delayed.jsonl
 run:

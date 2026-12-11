@@ -1,4 +1,4 @@
-"""Write E4's annotated example sequences into docs/m4_findings.md (plan §8, E4 output).
+"""Write E4's annotated example sequences into docs/notes/m4_findings.md (plan §8, E4 output).
 
 Each example is one E2 sequence from the E4 handoff file, replayed step by step: what each
 request asks for, what the policy pays and evicts, and what one optimal schedule pays and
@@ -6,7 +6,7 @@ evicts. The tables replace the text between the two marker comments in the findi
 running this again regenerates them; the prose around them is written by hand.
 
     python scripts/e4_examples.py [--handoff experiments/handoff/e2_top50.jsonl]
-                                  [--out docs/m4_findings.md] [--check]
+                                  [--out docs/notes/m4_findings.md] [--check]
 
 --check exits 1 if the file's tables differ from what would be written, without writing.
 """
@@ -125,7 +125,7 @@ def render(rows: Sequence[Mapping[str, Any]]) -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--handoff", type=Path, default=Path("experiments/handoff/e2_top50.jsonl"))
-    ap.add_argument("--out", type=Path, default=Path("docs/m4_findings.md"))
+    ap.add_argument("--out", type=Path, default=Path("docs/notes/m4_findings.md"))
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args(argv)
     rows = [json.loads(line) for line in args.handoff.read_text().splitlines() if line.strip()]

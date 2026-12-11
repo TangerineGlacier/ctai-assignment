@@ -137,7 +137,7 @@ None of the four repos contains traces. What they offer:
 - **Replay of the Mooncake traces.** SGLang's benchmark downloads the four public Mooncake
   (Kimi / Moonshot AI, FAST '25) traces (`sglang/python/sglang/benchmark/datasets/common.py:15-20`);
   vLLM has a `TimedTrace` reader for the same shape (`vllm/vllm/benchmarks/datasets/datasets.py:1433`).
-  We use them in E1: `docs/e1_findings.md`, "Update, 8 Dec 2026".
+  We use them in E1: `docs/notes/e1_findings.md`, "Update, 8 Dec 2026".
 - **Recording our own.** vLLM publishes `BlockStored` (block hashes plus parent hash) and
   `BlockRemoved` events (`vllm/vllm/distributed/kv_events.py:59,126`); SGLang can dump incoming
   requests (`dump_requests_folder`). Either would need a running deployment (GPU and real users).

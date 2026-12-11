@@ -355,7 +355,7 @@ the two changes that would help most.
   PrefixSim loads the whole trace into memory when the cache is smaller than the trace's largest
   request, which needs over 10 GB. Those panels start at 16k.
 - **Nothing here is about worst cases.** That needs the exact optimum and the adversary search
-  (E2 to E4, `docs/report/`).
+  (E2 to E4, in the report in `docs/paper/`).
 
 ## Reproduce
 
