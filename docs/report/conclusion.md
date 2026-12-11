@@ -16,7 +16,7 @@ Three directions would extend this work most. The first is to let end times reac
 
 ## Team contributions
 
-- **Komandur Sridhar Sreevatsan:** project proposal; repository skeleton and the shared interfaces; the cache model, timing, prefix-closed cache and simulator, with their invariant, property and golden tests; the ratio command; and the report's front matter and editing.
-- **Vyoman Jain:** the OPT solvers (DP, brute force, per-step and gap ILPs, SAT, LP bounds); version 2 with delayed reuse; the theory chapter; exhaustive search and the search command; the E3 rerun, the full E2 grid and stretch goal B.
-- **Tejas Prasad:** the eviction policies; the adversarial objective and the random, cruel, local search, beam and MCTS adversaries; E2, E3 and E7; and the LRU lower-bound family.
-- **Nishumbh Shah:** the trace readers, duration models and slicing; building PrefixSim and the parity study; E1; the study of when real engines reuse blocks; the plotting and experiment runner; the clean-checkout setup; and E4 to E6, including the hardened policy and the attacker models.
+- **Komandur Sridhar Sreevatsan:** Set up the codebase, building the cache model and simulator that the rest of the project runs on. Documented and wrote the project proposal and report.
+- **Vyoman Jain:** Built the exact solvers that compute the optimal eviction schedule, and developed the theory behind them. Extended the simulator to delayed reuse and to caches with holes, compared our model with real serving engines, and ran many of the follow-up experiments, including the delayed-reuse, Mooncake and full-grid runs.
+- **Tejas Prasad:** Implemented the eviction policies and the adversarial search methods, ran the first experiments comparing policies and search methods, and found the lower-bound family for LRU.
+- **Nishumbh Shah:** Brought in the real traces and validated our simulator against PrefixSim. Led the analysis of the worst-case sequences and the real-trace study, designed the hardened policy and the attacker models, and wrote and assembled much of the report.
