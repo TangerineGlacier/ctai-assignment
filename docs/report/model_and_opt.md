@@ -63,7 +63,7 @@ Several independent solvers check one another (`src/prefixadv/opt/`, `docs/opt_s
 
 The gap program rests on one observation: a block enters only on a request, so between two uses
 the only decision is whether it stays until the next one. This shrinks the per-step program from
-blocks × requests variables to about one per block access (on a 2,000-request Bailian slice,
+blocks × requests variables to at most one per block access (on a 2,000-request Bailian slice,
 59,000 against 281 million). At 3 × 4 with 20 requests the DP solves about 11,000 instances a
 second and the gap ILP 440; at 6 × 6 the order reverses (13 against 1,283). Past about 48 blocks
 the DP is unusable, while the gap ILP solves 128 sessions × depth 16 × 2,560 requests in 38 s.
